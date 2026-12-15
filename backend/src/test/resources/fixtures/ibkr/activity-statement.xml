@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Anonymized Activity Flex statement (shape of IBKR Flex Web Service v3 output). -->
+<FlexQueryResponse queryName="TradeDash" type="AF">
+<FlexStatements count="1">
+<FlexStatement accountId="U0000001" fromDate="20250101" toDate="20250131" period="LastMonth" whenGenerated="20250201;083000">
+<AccountInformation accountId="U0000001" acctAlias="" currency="EUR" name="Test Account" accountType="Individual" />
+<Trades>
+<Trade accountId="U0000001" currency="USD" fxRateToBase="0.9612" assetCategory="STK" subCategory="COMMON" symbol="AAPL" description="APPLE INC" conid="265598" isin="US0378331005" multiplier="1" tradeID="1001" ibExecID="0000e0d5.677b1a2c.01.01" transactionID="9001" dateTime="20250106;093512" tradeDate="20250106" quantity="10" tradePrice="243.36" ibCommission="-1" ibCommissionCurrency="USD" taxes="0" buySell="BUY" openCloseIndicator="O" levelOfDetail="EXECUTION" />
+<Trade accountId="U0000001" currency="USD" fxRateToBase="0.9612" assetCategory="STK" subCategory="COMMON" symbol="AAPL" tradeID="1001" transactionID="" dateTime="20250106;093512" quantity="10" tradePrice="243.36" ibCommission="-1" buySell="BUY" levelOfDetail="ORDER" />
+<Trade accountId="U0000001" currency="USD" fxRateToBase="0.96" assetCategory="STK" subCategory="COMMON" symbol="AAPL" isin="US0378331005" multiplier="1" tradeID="1003" ibExecID="0000e0d5.677b1a2c.02.01" transactionID="9003" dateTime="20250115;153000" tradeDate="20250115" quantity="-4" tradePrice="250.10" ibCommission="-1.92" ibCommissionCurrency="EUR" taxes="0" buySell="SELL" openCloseIndicator="C" levelOfDetail="EXECUTION" />
+<Lot accountId="U0000001" currency="USD" assetCategory="STK" symbol="AAPL" quantity="-4" tradePrice="250.10" levelOfDetail="CLOSED_LOT" />
+<Trade accountId="U0000001" currency="EUR" fxRateToBase="1" assetCategory="STK" subCategory="ETF" symbol="VUSA" isin="IE00B3XXRP09" multiplier="1" tradeID="1004" ibExecID="0000f1a2.677b1a2c.01.01" transactionID="9004" dateTime="20250110;040000" quantity="20" tradePrice="95.5" ibCommission="-1.25" ibCommissionCurrency="EUR" taxes="-0.1" buySell="BUY" levelOfDetail="EXECUTION" />
+<Trade accountId="U0000001" currency="USD" fxRateToBase="0.96" assetCategory="CASH" symbol="EUR.USD" tradeID="1005" ibExecID="0000c3d4.677b1a2c.01.01" dateTime="20250107;101500" quantity="1000" tradePrice="1.0412" ibCommission="-2" ibCommissionCurrency="USD" buySell="BUY" levelOfDetail="EXECUTION" />
+<Trade accountId="U0000001" currency="USD" fxRateToBase="0.95" assetCategory="OPT" subCategory="C" symbol="SPY   250221C00600000" multiplier="100" tradeID="1006" ibExecID="0000a9b8.677b1a2c.01.01" dateTime="20250120;103000" quantity="1" tradePrice="5.2" ibCommission="-0.65" ibCommissionCurrency="USD" buySell="BUY" levelOfDetail="EXECUTION" />
+<Trade accountId="U0000001" currency="USD" fxRateToBase="0.96" assetCategory="STK" symbol="AAPL" tradeID="1007" ibExecID="0000e0d5.677b1a2c.03.01" dateTime="20250116;100000" quantity="1" tradePrice="249" ibCommission="1" buySell="SELL (Ca.)" levelOfDetail="EXECUTION" />
+</Trades>
+<CashTransactions>
+<CashTransaction accountId="U0000001" currency="USD" fxRateToBase="0.97" assetCategory="STK" symbol="AAPL" type="Dividends" amount="2.5" dateTime="20250114" settleDate="20250114" transactionID="5001" levelOfDetail="DETAIL" />
+<CashTransaction accountId="U0000001" currency="USD" fxRateToBase="0.97" assetCategory="STK" symbol="AAPL" type="Withholding Tax" amount="-0.38" dateTime="20250114" transactionID="5002" levelOfDetail="DETAIL" />
+<CashTransaction accountId="U0000001" currency="EUR" fxRateToBase="1" symbol="" type="Deposits/Withdrawals" amount="5000" dateTime="20250102;120000" transactionID="5003" levelOfDetail="DETAIL" />
+<CashTransaction accountId="U0000001" currency="EUR" fxRateToBase="1" type="Deposits/Withdrawals" amount="-200" dateTime="20250125;090000" transactionID="5004" levelOfDetail="DETAIL" />
+<CashTransaction accountId="U0000001" currency="EUR" fxRateToBase="1" type="Broker Interest Received" amount="1.23" dateTime="20250103" transactionID="5005" levelOfDetail="DETAIL" />
+<CashTransaction accountId="U0000001" currency="USD" fxRateToBase="0.96" type="Other Fees" amount="-10" dateTime="20250103" transactionID="5006" levelOfDetail="DETAIL" />
+<CashTransaction accountId="U0000001" currency="EUR" fxRateToBase="1" type="Price Adjustments" amount="0.5" dateTime="20250128" transactionID="5007" levelOfDetail="DETAIL" />
+<CashTransaction accountId="U0000001" currency="BASE_SUMMARY" fxRateToBase="1" type="Dividends" amount="2.43" dateTime="" levelOfDetail="SUMMARY" />
+</CashTransactions>
+<OpenPositions>
+<OpenPosition accountId="U0000001" currency="USD" symbol="AAPL" position="6" markPrice="245" levelOfDetail="SUMMARY" />
+</OpenPositions>
+</FlexStatement>
+</FlexStatements>
+</FlexQueryResponse>

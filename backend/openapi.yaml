@@ -1,0 +1,474 @@
+openapi: 3.0.3
+info:
+  title: TradeDash API
+  version: 0.1.0
+  description: |
+    Backend API for TradeDash: users, broker accounts, broker credentials and syncing trades from brokers (IBKR Flex).
+
+    - There is no login yet: every endpoint is open. Keep the backend on localhost until authentication exists.
+    - Errors use RFC 9457 problem details (`application/problem+json`), see `Problem`.
+    - Secrets are write-only: passwords and broker tokens are accepted but never returned.
+
+    Typical first run: create a user, register a broker account, save its credentials, then `POST /api/sync`.
+servers:
+  - url: http://localhost:8080
+    description: Local Docker stack
+tags:
+  - name: Users
+    description: People who use TradeDash. Passwords are stored as BCrypt hashes.
+  - name: Broker accounts
+    description: Broker accounts whose activity is imported.
+  - name: Broker credentials
+    description: Per-account broker credentials, stored encrypted (AES-256-GCM). The token is never returned.
+  - name: Sync
+    description: Import trades and cash movements from the broker into the database. Also runs daily on a schedule.
+
+paths:
+  /api/users:
+    post:
+      tags: [Users]
+      operationId: createUser
+      summary: Create a user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateUserRequest" }
+            example: { username: jovan, password: correct-horse-battery, firstName: Jovan, lastName: Bojchevski }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/User" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "409": { $ref: "#/components/responses/Conflict" }
+    get:
+      tags: [Users]
+      operationId: listUsers
+      summary: List all users
+      responses:
+        "200":
+          description: Users, ordered by username
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/User" }
+
+  /api/users/{userId}:
+    parameters:
+      - $ref: "#/components/parameters/UserId"
+    get:
+      tags: [Users]
+      operationId: getUser
+      summary: Get one user
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/User" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    put:
+      tags: [Users]
+      operationId: updateUser
+      summary: Update username and names
+      description: The password has its own endpoint, because changing it needs the current one.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateUserRequest" }
+            example: { username: jovan.b, firstName: Jovan, lastName: Bojchevski }
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/User" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+    delete:
+      tags: [Users]
+      operationId: deleteUser
+      summary: Delete a user
+      responses:
+        "204": { description: Deleted }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/users/{userId}/password:
+    parameters:
+      - $ref: "#/components/parameters/UserId"
+    put:
+      tags: [Users]
+      operationId: changePassword
+      summary: Change a user's password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ChangePasswordRequest" }
+            example: { currentPassword: correct-horse-battery, newPassword: another-long-passphrase }
+      responses:
+        "204": { description: Password changed }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "403":
+          description: The current password is incorrect
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/accounts:
+    post:
+      tags: [Broker accounts]
+      operationId: registerBrokerAccount
+      summary: Register a broker account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RegisterBrokerAccountRequest" }
+            example: { brokerType: IBKR, alias: IBKR main, baseCurrency: EUR }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BrokerAccount" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+    get:
+      tags: [Broker accounts]
+      operationId: listBrokerAccounts
+      summary: List broker accounts
+      responses:
+        "200":
+          description: Accounts, oldest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/BrokerAccount" }
+
+  /api/accounts/{accountId}:
+    parameters:
+      - $ref: "#/components/parameters/AccountId"
+    get:
+      tags: [Broker accounts]
+      operationId: getBrokerAccount
+      summary: Get one broker account
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BrokerAccount" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/accounts/{accountId}/credentials:
+    parameters:
+      - $ref: "#/components/parameters/AccountId"
+    put:
+      tags: [Broker credentials]
+      operationId: saveCredentials
+      summary: Save or replace the account's broker credentials
+      description: The token is encrypted before it is stored and is never returned.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SaveCredentialsRequest" }
+            example:
+              token: "<your IBKR Flex token>"
+              queryId: "123456"
+              tokenExpiresOn: "2027-12-15"
+      responses:
+        "200":
+          description: Saved
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Credentials" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    get:
+      tags: [Broker credentials]
+      operationId: getCredentials
+      summary: Show the stored credentials (token masked) and their expiry
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Credentials" }
+        "404":
+          description: Unknown account, or no credentials stored
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+    delete:
+      tags: [Broker credentials]
+      operationId: deleteCredentials
+      summary: Delete the stored credentials
+      responses:
+        "204": { description: Deleted }
+        "404":
+          description: Unknown account, or no credentials stored
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+
+  /api/accounts/{accountId}/sync:
+    parameters:
+      - $ref: "#/components/parameters/AccountId"
+    post:
+      tags: [Sync]
+      operationId: syncAccount
+      summary: Sync one account now
+      description: |
+        Fetches the account's activity from the broker and stores new executions and cash transactions,
+        then rebuilds the FIFO closed trades. Waits until the sync finishes (an IBKR sync usually takes 10-60 s).
+        A broker error still returns 200, with status `FAILED` and an `errorMessage`.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SyncRequest" }
+            example: { from: "2023-01-01", to: "2025-12-14" }
+      responses:
+        "200":
+          description: The finished run
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SyncRun" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: A sync is already running for this account
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "422":
+          description: No credentials stored, token expired or unreadable, or the broker has no sync adapter yet
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+
+  /api/accounts/{accountId}/sync-runs:
+    parameters:
+      - $ref: "#/components/parameters/AccountId"
+    get:
+      tags: [Sync]
+      operationId: listSyncRuns
+      summary: Sync history of an account, most recent first
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/SyncRun" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/sync:
+    post:
+      tags: [Sync]
+      operationId: syncAllAccounts
+      summary: Sync every account now
+      description: |
+        Runs the same command as the daily scheduler. Brokers sync in parallel; accounts of the same broker one
+        after another. Accounts that can't be synced are listed in `skipped` with a reason. Waits until all finish.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SyncRequest" }
+      responses:
+        "200":
+          description: One run per synced account, plus the skipped accounts
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SyncAllResult" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+
+components:
+  parameters:
+    UserId:
+      name: userId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    AccountId:
+      name: accountId
+      in: path
+      required: true
+      description: TradeDash broker account id (not the IBKR account number)
+      schema: { type: string, format: uuid }
+
+  responses:
+    BadRequest:
+      description: Invalid input
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    NotFound:
+      description: Not found
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    Conflict:
+      description: The username is already taken
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+
+  schemas:
+    Problem:
+      type: object
+      description: RFC 9457 problem details
+      properties:
+        type: { type: string, example: about:blank }
+        title: { type: string, example: Bad Request }
+        status: { type: integer, example: 400 }
+        detail: { type: string, example: Password must be at least 8 characters }
+        instance: { type: string, example: /api/users }
+
+    CreateUserRequest:
+      type: object
+      required: [username, password, firstName, lastName]
+      properties:
+        username:
+          type: string
+          description: Case-insensitive, stored lowercase. 3-50 of a-z, 0-9, '.', '_', '-'.
+          pattern: "^[A-Za-z0-9._-]{3,50}$"
+        password:
+          type: string
+          format: password
+          writeOnly: true
+          minLength: 8
+          description: 8-72 characters (BCrypt's 72-byte limit)
+        firstName: { type: string, minLength: 1, maxLength: 100 }
+        lastName: { type: string, minLength: 1, maxLength: 100 }
+    UpdateUserRequest:
+      type: object
+      required: [username, firstName, lastName]
+      properties:
+        username: { type: string, pattern: "^[A-Za-z0-9._-]{3,50}$" }
+        firstName: { type: string, minLength: 1, maxLength: 100 }
+        lastName: { type: string, minLength: 1, maxLength: 100 }
+    ChangePasswordRequest:
+      type: object
+      required: [currentPassword, newPassword]
+      properties:
+        currentPassword: { type: string, format: password, writeOnly: true }
+        newPassword: { type: string, format: password, writeOnly: true, minLength: 8 }
+    User:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        username: { type: string, example: jovan }
+        firstName: { type: string }
+        lastName: { type: string }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    BrokerType:
+      type: string
+      enum: [IBKR, TRADING_212]
+      description: TRADING_212 can be registered but has no sync adapter yet.
+    RegisterBrokerAccountRequest:
+      type: object
+      required: [brokerType, alias, baseCurrency]
+      properties:
+        brokerType: { $ref: "#/components/schemas/BrokerType" }
+        alias: { type: string, minLength: 1, maxLength: 128, example: IBKR main }
+        baseCurrency:
+          type: string
+          description: ISO-4217 code; the currency stats are reported in
+          example: EUR
+    BrokerAccount:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        brokerType: { $ref: "#/components/schemas/BrokerType" }
+        alias: { type: string }
+        baseCurrency: { type: string, example: EUR }
+        createdAt: { type: string, format: date-time }
+
+    SaveCredentialsRequest:
+      type: object
+      required: [token, tokenExpiresOn]
+      properties:
+        token:
+          type: string
+          format: password
+          writeOnly: true
+          description: IBKR Flex Web Service token. Never returned.
+        queryId:
+          type: string
+          maxLength: 64
+          description: IBKR Activity Flex Query ID (required for IBKR). The query must cover exactly one IBKR account.
+        tokenExpiresOn:
+          type: string
+          format: date
+          description: Last day the token works, as shown by IBKR. Can't be in the past.
+    Credentials:
+      type: object
+      properties:
+        accountId: { type: string, format: uuid }
+        tokenHint: { type: string, example: "****ABCD" }
+        queryId: { type: string, nullable: true }
+        tokenExpiresOn: { type: string, format: date }
+        expired: { type: boolean }
+        daysUntilExpiry: { type: integer, format: int64, description: Negative once expired }
+        expiresSoon: { type: boolean, description: "True within 14 days of expiry, and once expired" }
+        updatedAt: { type: string, format: date-time }
+
+    SyncRequest:
+      type: object
+      description: |
+        Both dates inclusive, read as UTC days. Give both or neither; leave the body out to use the broker's default
+        period (for IBKR, the Flex query's own period). Ranges over 365 days are fetched from IBKR in 365-day windows.
+      properties:
+        from: { type: string, format: date, example: "2025-01-01" }
+        to: { type: string, format: date, example: "2025-12-14" }
+    SyncStatus:
+      type: string
+      enum: [RUNNING, SUCCEEDED, FAILED]
+    SyncRun:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        accountId: { type: string, format: uuid }
+        broker: { $ref: "#/components/schemas/BrokerType" }
+        status: { $ref: "#/components/schemas/SyncStatus" }
+        recordsFetched: { type: integer, description: Executions + cash transactions received from the broker }
+        recordsInserted: { type: integer, description: New records stored; already-stored ones are skipped }
+        errorMessage: { type: string, nullable: true }
+        startedAt: { type: string, format: date-time }
+        finishedAt: { type: string, format: date-time, nullable: true }
+    SkipReason:
+      type: string
+      enum: [BROKER_NOT_SUPPORTED, NO_CREDENTIALS, TOKEN_EXPIRED, CREDENTIALS_UNREADABLE, ALREADY_RUNNING]
+    SkippedSync:
+      type: object
+      properties:
+        accountId: { type: string, format: uuid }
+        reason: { $ref: "#/components/schemas/SkipReason" }
+        message: { type: string }
+    SyncAllResult:
+      type: object
+      properties:
+        runs:
+          type: array
+          items: { $ref: "#/components/schemas/SyncRun" }
+        skipped:
+          type: array
+          items: { $ref: "#/components/schemas/SkippedSync" }

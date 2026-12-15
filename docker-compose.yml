@@ -1,0 +1,62 @@
+name: tradedash
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: tradedash-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-tradedash}
+      POSTGRES_USER: ${POSTGRES_USER:-tradedash_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:5432:5432"   # dev access only
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks: [tradedash-net]
+
+  backend:
+    build:
+      context: ./backend
+    image: tradedash-backend
+    container_name: tradedash-backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-prod}
+      SPRING_R2DBC_URL: r2dbc:postgresql://postgres:5432/${POSTGRES_DB:-tradedash}
+      SPRING_FLYWAY_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-tradedash}
+      POSTGRES_USER: ${POSTGRES_USER:-tradedash_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      BASE_REPORTING_CURRENCY: ${BASE_REPORTING_CURRENCY:-EUR}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3000,http://localhost:5173}
+      CREDENTIALS_ENCRYPTION_KEY: ${CREDENTIALS_ENCRYPTION_KEY:?Set CREDENTIALS_ENCRYPTION_KEY in .env (openssl rand -base64 32)}
+      IBKR_TIMEZONE: ${IBKR_TIMEZONE:-America/New_York}
+      IBKR_INCLUDE_FOREX: ${IBKR_INCLUDE_FOREX:-false}
+      SYNC_SCHEDULE_ENABLED: ${SYNC_SCHEDULE_ENABLED:-true}
+      SYNC_SCHEDULE_CRON: ${SYNC_SCHEDULE_CRON:-0 0 6 * * *}
+      SYNC_SCHEDULE_ZONE: ${SYNC_SCHEDULE_ZONE:-UTC}
+      SYNC_LOOKBACK_DAYS: ${SYNC_LOOKBACK_DAYS:-7}
+      T212_ENABLED: ${T212_ENABLED:-false}
+      T212_ENVIRONMENT: ${T212_ENVIRONMENT:-live}
+      T212_API_KEY: ${T212_API_KEY:-}
+      T212_API_SECRET: ${T212_API_SECRET:-}
+    ports:
+      - "8080:8080"   # exposed directly until the frontend/nginx proxy exists
+    networks: [tradedash-net]
+
+  # frontend: added later (nginx + React SPA, proxies /api -> backend:8080)
+
+volumes:
+  pgdata:
+
+networks:
+  tradedash-net:
+    driver: bridge

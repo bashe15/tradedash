@@ -1,0 +1,90 @@
+package com.tradedash.infrastructure.adapter.outbound.persistence
+
+import com.tradedash.application.port.TradeFilter
+import com.tradedash.application.port.inbound.DashboardQuery
+import com.tradedash.application.port.inbound.GetDashboardMetricsUseCase
+import com.tradedash.application.port.inbound.GetOpenPositionsUseCase
+import com.tradedash.application.port.inbound.GetTradesUseCase
+import com.tradedash.application.port.inbound.RebuildClosedTradesUseCase
+import com.tradedash.application.port.inbound.RegisterBrokerAccountCommand
+import com.tradedash.application.port.inbound.RegisterBrokerAccountUseCase
+import com.tradedash.application.port.inbound.SyncBrokerCommand
+import com.tradedash.application.port.outbound.BrokerCashTransaction
+import com.tradedash.application.port.outbound.BrokerExecution
+import com.tradedash.application.port.outbound.BrokerCredentialsRepositoryPort
+import com.tradedash.application.port.outbound.BrokerReport
+import com.tradedash.application.usecase.SyncBrokerService
+import com.tradedash.domain.model.CashTransactionType
+import com.tradedash.domain.model.SyncStatus
+import com.tradedash.domain.valueobject.AssetClass
+import com.tradedash.domain.valueobject.BrokerType
+import com.tradedash.domain.valueobject.Currency
+import com.tradedash.domain.valueobject.Side
+import com.tradedash.support.FakeBrokerReports
+import com.tradedash.support.FakeFxRates
+import com.tradedash.support.assertDecimal
+import com.tradedash.support.credentials
+import com.tradedash.support.day
+import com.tradedash.support.dec
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.runBlocking
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Test
+import org.springframework.beans.factory.annotation.Autowired
+import java.time.Clock
+
+/** Full ingestion path: use cases (Spring-wired) + real PostgreSQL repositories, fake broker/FX adapters. */
+class SyncEndToEndIntegrationTest : PostgresTestBase() {
+
+    @Autowired lateinit var register: RegisterBrokerAccountUseCase
+    @Autowired lateinit var rebuild: RebuildClosedTradesUseCase
+    @Autowired lateinit var dashboard: GetDashboardMetricsUseCase
+    @Autowired lateinit var trades: GetTradesUseCase
+    @Autowired lateinit var positions: GetOpenPositionsUseCase
+    @Autowired lateinit var accounts: R2dbcBrokerAccountRepository
+    @Autowired lateinit var executions: R2dbcExecutionRepository
+    @Autowired lateinit var cashTxs: R2dbcCashTransactionRepository
+    @Autowired lateinit var syncRuns: R2dbcSyncRunRepository
+    @Autowired lateinit var credentialsRepo: BrokerCredentialsRepositoryPort
+
+    private val broker = FakeBrokerReports(BrokerType.TRADING_212) {
+        BrokerReport(
+            executions = listOf(
+                BrokerExecution("o1", "VUSA", null, AssetClass.ETF, Side.BUY, dec("10"), dec("100"), dec("0"), "USD", day(0)),
+                BrokerExecution("o2", "VUSA", null, AssetClass.ETF, Side.SELL, dec("6"), dec("120"), dec("0"), "USD", day(4)),
+            ),
+            cashTransactions = listOf(
+                BrokerCashTransaction("t1", CashTransactionType.DEPOSIT, null, dec("5000"), "EUR", day(0)),
+                BrokerCashTransaction("t2", CashTransactionType.DIVIDEND, "VUSA", dec("3.5"), "EUR", day(2)),
+            ),
+        )
+    }
+
+    @Test fun `sync persists everything and queries read it back`() = runBlocking {
+        val sync = SyncBrokerService(
+            accounts, listOf(broker), executions, cashTxs, syncRuns, credentialsRepo,
+            FakeFxRates(mapOf((Currency.USD to Currency.EUR) to dec("0.9"))), rebuild, Clock.systemUTC(),
+        )
+        val account = register.register(RegisterBrokerAccountCommand(BrokerType.TRADING_212, "T212", Currency.EUR))
+        credentialsRepo.save(credentials(account.id))
+
+        val first = sync.sync(SyncBrokerCommand(account.id))
+        val second = sync.sync(SyncBrokerCommand(account.id))
+        assertEquals(SyncStatus.SUCCEEDED, first.status)
+        assertEquals(4, first.recordsInserted)
+        assertEquals(0, second.recordsInserted)
+        assertEquals(2, syncRuns.findRecent(account.id, 10).toList().size)
+
+        val trade = trades.getTrades(TradeFilter()).single()
+        assertDecimal("108", trade.realizedPnlBase) // 6 * (120-100) * 0.9
+
+        val open = positions.getOpenPositions().single()
+        assertDecimal("4", open.quantity)
+        assertDecimal("360", open.costBasisBase)
+
+        val metrics = dashboard.getMetrics(DashboardQuery())
+        assertDecimal("111.5", metrics.totalPnl)
+        assertDecimal("5000", metrics.cashFlows.netContributions)
+        assertDecimal("1", metrics.trades.winRate)
+    }
+}

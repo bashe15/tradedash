@@ -1,0 +1,55 @@
+server:
+  port: ${SERVER_PORT:8080}
+
+spring:
+  webflux:
+    problemdetails:
+      enabled: true
+  application:
+    name: tradedash-backend
+  r2dbc:
+    url: ${SPRING_R2DBC_URL:r2dbc:postgresql://localhost:5432/tradedash}
+    username: ${POSTGRES_USER:tradedash_user}
+    password: ${POSTGRES_PASSWORD:change_me}
+  flyway:
+    url: ${SPRING_FLYWAY_URL:jdbc:postgresql://localhost:5432/tradedash}
+    user: ${POSTGRES_USER:tradedash_user}
+    password: ${POSTGRES_PASSWORD:change_me}
+    locations: classpath:db/migration
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+
+tradedash:
+  base-currency: ${BASE_REPORTING_CURRENCY:EUR}
+  cors-allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000,http://localhost:5173}
+  security:
+    # AES-256 key that encrypts broker tokens in the database (openssl rand -base64 32)
+    credentials-key: ${CREDENTIALS_ENCRYPTION_KEY:}
+  sync:
+    schedule:
+      enabled: ${SYNC_SCHEDULE_ENABLED:true}
+      cron: ${SYNC_SCHEDULE_CRON:0 0 6 * * *}
+      zone: ${SYNC_SCHEDULE_ZONE:UTC}
+      lookback-days: ${SYNC_LOOKBACK_DAYS:7}
+  ibkr:
+    timezone: ${IBKR_TIMEZONE:America/New_York}
+    include-forex-conversions: ${IBKR_INCLUDE_FOREX:false}
+  trading212:
+    enabled: ${T212_ENABLED:false}
+    environment: ${T212_ENVIRONMENT:live}
+    api-key: ${T212_API_KEY:}
+    api-secret: ${T212_API_SECRET:}
