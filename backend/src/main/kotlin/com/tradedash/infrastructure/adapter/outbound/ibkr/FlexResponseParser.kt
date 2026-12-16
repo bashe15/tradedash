@@ -20,6 +20,7 @@ internal sealed interface FlexResponse {
 internal object FlexResponseParser {
 
     fun parse(body: String): FlexResponse {
+        if (!body.trimStart().startsWith("<")) return nonXml(body)
         val reader = try { SecureXml.reader(body) } catch (e: XMLStreamException) { return malformed() }
         try {
             while (reader.hasNext()) {
@@ -55,6 +56,26 @@ internal object FlexResponseParser {
             FlexResponse.Accepted(reference)
         } else {
             FlexResponse.Failure(fields["ErrorCode"]?.toIntOrNull(), fields["ErrorMessage"] ?: "status '$status'")
+        }
+    }
+
+    /**
+     * A body that isn't XML at all. A delimited first line means the Flex query itself is set to CSV or Text:
+     * retrying can't help, the query has to be changed. Anything else is treated as transient.
+     * The body is never put in the message: it may hold account data.
+     */
+    private fun nonXml(body: String): FlexResponse {
+        val firstLine = body.trimStart().lineSequence().firstOrNull().orEmpty()
+        val delimited = listOf(',', '|', '\t').any { firstLine.count { c -> c == it } >= 2 }
+        return if (delimited) {
+            FlexResponse.Failure(
+                null,
+                "IBKR sent the statement as CSV/Text instead of XML. In IBKR Client Portal open Performance & Reports > " +
+                    "Flex Queries, edit this Activity Flex Query and set Format to XML, then sync again",
+                retryable = false,
+            )
+        } else {
+            FlexResponse.Failure(null, "Non-XML response (${body.length} characters)", retryable = true)
         }
     }
 
