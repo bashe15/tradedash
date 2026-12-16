@@ -8,28 +8,33 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
-import org.springframework.web.reactive.function.client.WebClient
 import java.net.InetSocketAddress
 
-/** Exercises the real WebClient gateway against an in-process HTTP server. */
-class WebClientFlexHttpGatewayTest {
+/** Exercises the real Ktor client gateway against an in-process HTTP server. */
+class KtorFlexHttpGatewayTest {
     private var lastQuery: String? = null
     private var lastUserAgent: String? = null
     private var status = 200
+    private var responseBody = "<FlexStatementResponse/>"
     private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
         createContext("/FlexWebService/SendRequest") { exchange ->
             lastQuery = exchange.requestURI.rawQuery
             lastUserAgent = exchange.requestHeaders.getFirst("User-Agent")
-            val body = "<FlexStatementResponse/>".toByteArray()
+            val body = responseBody.toByteArray()
             exchange.sendResponseHeaders(status, body.size.toLong())
             exchange.responseBody.use { it.write(body) }
         }
         start()
     }
     private val baseUrl = "http://127.0.0.1:${server.address.port}/FlexWebService"
-    private val gateway = WebClientFlexHttpGateway(WebClient.builder(), IbkrTestSupport.props())
+    private val props = IbkrTestSupport.props()
+    private val client = ibkrHttpClient(props)
+    private val gateway = KtorFlexHttpGateway(client, props)
 
-    @AfterEach fun stop() = server.stop(0)
+    @AfterEach fun stop() {
+        server.stop(0)
+        client.close()
+    }
 
     @Test fun `sends params and user agent`() = runBlocking {
         val body = gateway.get("$baseUrl/SendRequest", mapOf("t" to TOKEN, "q" to "987654", "v" to "3"))
@@ -52,5 +57,14 @@ class WebClientFlexHttpGatewayTest {
         val e = runCatching { gateway.get("$baseUrl/SendRequest", mapOf("t" to TOKEN)) }.exceptionOrNull() as IbkrFlexException
         assertTrue(e.retryable)
         assertFalse(e.message!!.contains(TOKEN))
+        assertEquals(null, e.cause)
+    }
+
+    @Test fun `responses over the size limit are refused`() = runBlocking {
+        responseBody = "x".repeat(2_000)
+        val small = KtorFlexHttpGateway(client, props.copy(maxResponseBytes = 1_000))
+        val e = runCatching { small.get("$baseUrl/SendRequest", mapOf("t" to TOKEN)) }.exceptionOrNull() as IbkrFlexException
+        assertFalse(e.retryable)
+        assertTrue("larger than 1000 bytes" in e.message!!, e.message)
     }
 }

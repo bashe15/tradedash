@@ -7,15 +7,17 @@ You are building the backend service for a personal trading analytics and portfo
 
 ## Tech Stack & Runtime Decisions
 - **Language**: Kotlin (JVM 21+) — chosen to provide first-class `kotlinx.coroutines` (`suspend` functions and `Flow`) across the entire reactive pipeline while remaining 100% interoperable with Java libraries. *(If mixing Java classes, keep coroutine orchestration in Kotlin use cases/adapters).*
-- **Framework**: Spring Boot 3.x+ (WebFlux + Kotlin Coroutines support).
+- **Framework**: **Ktor 3** server (Netty engine), plugins: ContentNegotiation (kotlinx.serialization JSON), StatusPages (RFC 9457 problem responses), CORS, CallLogging, Swagger UI. No Spring.
+- **Dependency Injection**: **Koin** (`koin-ktor`, `KoinIsolated` plugin). All wiring lives in `infrastructure/config/Modules.kt`; `appModules(config, brokers)` is the production graph, and tests pass their own `brokers` modules to swap adapters. Use constructor injection only; never call Koin from `domain/` or `application/`.
+- **Configuration**: `src/main/resources/application.yaml` (each value names its env var), read once into the `AppConfig` data class (`infrastructure/config/AppConfig.kt`).
 - **Database & Persistence**:
   - PostgreSQL 16+ (running in its own dedicated container).
-  - Spring Data R2DBC with `r2dbc-postgresql` for non-blocking database access.
-  - **Flyway** (running over JDBC during startup) for deterministic SQL schema migrations.
-- **HTTP Client**: Spring `WebClient` with `.awaitSingle()` / `.awaitBody()` coroutine extensions.
-- **XML/CSV Parsing**: Jackson XML (`jackson-dataformat-xml`) for IBKR Flex XML statements; Apache Commons CSV / OpenCSV for Trading 212 CSV exports.
-- **API Documentation**: `springdoc-openapi-starter-webflux-ui` to auto-generate an OpenAPI 3 specification at `/v3/api-docs` (used by the frontend to generate TypeScript types).
-- **Testing**: JUnit 5, MockK, `kotlinx-coroutines-test`, and **Testcontainers** (PostgreSQL) for integration tests.
+  - **Exposed 1.x over R2DBC** (`exposed-r2dbc` + `r2dbc-postgresql` + `r2dbc-pool`) for non-blocking, type-safe SQL. Table mappings in `persistence/Tables.kt`; every query runs in `suspendTransaction`.
+  - **Flyway** (running over JDBC during startup) for deterministic SQL schema migrations. Migrations own the schema; Exposed never creates tables.
+- **HTTP Client**: Ktor client (CIO engine) with coroutine-native `suspend` calls.
+- **XML/CSV Parsing**: the JDK's streaming StAX parser (XXE-protected, see `ibkr/SecureXml.kt`) for IBKR Flex XML statements; Apache Commons CSV / OpenCSV for Trading 212 CSV exports.
+- **API Documentation**: hand-written OpenAPI 3 spec in `backend/openapi.yaml`, served by Swagger UI at `/swagger-ui`. Update it whenever REST endpoints or DTOs change (the frontend generates TypeScript types from it).
+- **Testing**: JUnit 5, MockK, `kotlinx-coroutines-test`, Ktor `testApplication` for the HTTP layer, and **Testcontainers** (PostgreSQL) for integration tests.
 
 ---
 
@@ -24,12 +26,12 @@ You are building the backend service for a personal trading analytics and portfo
 Containerization is a **first-class, critical requirement**. The backend **must** run as its own standalone Docker container (`tradedash-backend`), isolated from the PostgreSQL container (`tradedash-postgres`) and the Frontend container (`tradedash-frontend`).
 
 1. **`backend/Dockerfile` (Multi-Stage Build)**:
-   - **Stage 1 (`builder`)**: Use `gradle:8-jdk21-alpine` (or `eclipse-temurin:21-jdk-alpine` with `./gradlew`). Copy `build.gradle.kts`, `settings.gradle.kts`, and `gradle/` first to leverage Docker layer caching for dependencies, then copy `src/` and run `./gradlew bootJar --no-daemon`.
-   - **Stage 2 (`runner`)**: Use a lightweight `eclipse-temurin:21-jre-alpine` image. Run as a non-root user (`spring:spring`), copy the built fat JAR from the builder stage, expose port `8080`, configure JVM container memory flags (`-XX:+UseContainerSupport -XX:MaxRAMPercentage=75.0`), and include a container `HEALTHCHECK` against `/actuator/health`.
+   - **Stage 1 (`builder`)**: Use `gradle:8-jdk21-alpine` (or `eclipse-temurin:21-jdk-alpine` with `./gradlew`). Copy `build.gradle.kts`, `settings.gradle.kts`, and `gradle/` first to leverage Docker layer caching for dependencies, then copy `src/` and `openapi.yaml` and run `gradle buildFatJar --no-daemon`.
+   - **Stage 2 (`runner`)**: Use a lightweight `eclipse-temurin:21-jre-alpine` image. Run as a non-root user (`tradedash:tradedash`), copy the built fat JAR from the builder stage, expose port `8080`, configure JVM container memory flags (`-XX:+UseContainerSupport -XX:MaxRAMPercentage=75.0`), and include a container `HEALTHCHECK` against `/health`.
 2. **`backend/.dockerignore`**:
    - Exclude `.gradle/`, `build/`, `.git/`, `.idea/`, `*.log`, and `.env*` files to keep build contexts small and prevent leaking secrets.
 3. **Standalone & Compose Orchestration**:
-   - Ensure all configuration (DB host/credentials, broker API keys, CORS origins) is injected via environment variables (`SPRING_R2DBC_URL`, `SPRING_FLYWAY_URL`, `IBKR_FLEX_TOKEN`, `T212_API_KEY`, etc.) so the backend container connects cleanly to the `postgres` container over a shared Docker bridge network.
+   - Ensure all configuration (DB host/credentials, broker API keys, CORS origins) is injected via environment variables (`DATABASE_R2DBC_URL`, `DATABASE_JDBC_URL`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `CREDENTIALS_ENCRYPTION_KEY`, etc.). Broker tokens are not env vars: they are stored per account in the database, AES-256-GCM encrypted. The backend container connects cleanly to the `postgres` container over a shared Docker bridge network.
 
 ---
 
@@ -46,7 +48,7 @@ backend/
 └── src/
     ├── main/
     │   ├── kotlin/com/tradedash/
-    │   │   ├── domain/                 # ZERO Spring, R2DBC, Jackson, or framework imports!
+    │   │   ├── domain/                 # ZERO Ktor, Koin, Exposed, R2DBC, serialization, or framework imports!
     │   │   │   ├── model/              # Trade, Execution, Position, Dividend, CashTransaction, SyncRun
     │   │   │   ├── valueobject/        # Money, Currency, Ticker, BrokerType, PnL, DateRange
     │   │   │   └── service/            # Pure domain calculators (FIFO/LIFO PnL matcher, MetricsEngine)
@@ -58,15 +60,15 @@ backend/
     │   │   └── infrastructure/         # Framework, DB, & External API adapters
     │   │       ├── adapter/
     │   │       │   ├── inbound/
-    │   │       │   │   ├── rest/       # WebFlux Controllers, DTOs, GlobalExceptionHandler
-    │   │       │   │   └── scheduler/  # Optional scheduled background syncs
+    │   │       │   │   ├── rest/       # Ktor routes, @Serializable DTOs, StatusPages problem mapping
+    │   │       │   │   └── scheduler/  # Coroutine-based scheduled background syncs
     │   │       │   └── outbound/
-    │   │       │       ├── persistence/# R2DBC entities, repositories, Flyway config, Domain mappers
+    │   │       │       ├── persistence/# Exposed table mappings + repositories, Domain mappers
     │   │       │       ├── ibkr/       # IBKR Flex Web Service client + XML parser
     │   │       │       └── trading212/ # Trading 212 REST client + CSV/JSON parser
-    │   │       └── config/             # Spring Bean wiring (connecting UseCases to Ports)
+    │   │       └── config/             # Koin modules (connecting UseCases to Ports), AppConfig, Ktor setup
     │   └── resources/
-    │       ├── application.yml
+    │       ├── application.yaml
     │       └── db/migration/           # V1__init_schema.sql, etc.
     └── test/
         ├── kotlin/com/tradedash/
@@ -76,7 +78,7 @@ backend/
 ```
 
 ### Architectural Rules (Non-Negotiable)
-1. **Pure Domain**: Never annotate `domain/` classes with `@Table`, `@Entity`, `@Component`, or `@JsonProperty`. Map between persistence/API DTOs and domain objects inside `infrastructure/`.
+1. **Pure Domain**: Never annotate `domain/` classes with `@Serializable` or reference Exposed tables or Koin. Map between persistence/API DTOs and domain objects inside `infrastructure/`.
 2. **All I/O Must Suspend**: Every outbound port method that touches a database or external HTTP API must be declared as a `suspend` function (or return a `Flow`). Never call `.block()`.
 3. **Financial Precision**: Always use `BigDecimal` (never `Double` or `Float`) for prices, quantities, fees, FX rates, and P&L calculations. Define a standard `MathContext` and rounding mode (`RoundingMode.HALF_EVEN`).
 
@@ -114,7 +116,7 @@ backend/
 ---
 
 ## Development & Verification Workflow
-1. Run `./gradlew test` after any domain or adapter change.
-2. Verify OpenAPI spec generation (`GET /v3/api-docs`) whenever REST endpoints or DTOs change so the frontend client stays in sync.
+1. Run the tests after any domain or adapter change. No local JDK/Gradle is needed: `docker run --rm -e JAVA_TOOL_OPTIONS=-XX:UseSVE=0 -v "$PWD":/workspace -v tradedash-gradle-cache:/home/gradle/.gradle -v /var/run/docker.sock:/var/run/docker.sock -e TESTCONTAINERS_HOST_OVERRIDE=host.docker.internal -e TESTCONTAINERS_RYUK_DISABLED=true -w /workspace gradle:8.12-jdk21-alpine gradle test --no-daemon` from `backend/`.
+2. Update `openapi.yaml` whenever REST endpoints or DTOs change so the frontend client stays in sync.
 3. **Verify Docker Build**: Run `docker build -t tradedash-backend .` inside `backend/` to confirm the multi-stage backend container builds cleanly before completing any milestone.
-4. Never commit real IBKR tokens or Trading 212 API keys; load them via environment variables (`IBKR_FLEX_TOKEN`, `IBKR_QUERY_ID`, `T212_API_KEY`, `T212_API_SECRET`).
+4. Never commit real IBKR tokens, Trading 212 API keys or `CREDENTIALS_ENCRYPTION_KEY`. IBKR tokens are saved per account through `PUT /api/accounts/{id}/credentials`.

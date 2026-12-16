@@ -19,8 +19,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import org.slf4j.LoggerFactory
-import org.springframework.context.SmartLifecycle
-import org.springframework.scheduling.support.CronExpression
+import com.cronutils.model.time.ExecutionTime
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
@@ -32,33 +31,33 @@ import kotlin.coroutines.coroutineContext
  * the work itself is the [SyncAllAccountsUseCase].
  *
  * Runs as one coroutine (no scheduler thread pool): it suspends with [delay] until the next cron time,
- * runs the sync, and repeats. Started and stopped with the Spring context; on shutdown a sync in progress
- * is cancelled and recorded as such.
+ * runs the sync, and repeats. Started and stopped with the Ktor application (see configureScheduler);
+ * on shutdown a sync in progress is cancelled and recorded as such.
  */
 class BrokerSyncScheduler(
     private val syncAll: SyncAllAccountsUseCase,
     private val props: SyncScheduleProperties,
     private val clock: Clock,
-) : SmartLifecycle {
+) {
 
     private val log = LoggerFactory.getLogger(javaClass)
-    private val cron = CronExpression.parse(props.cron)
+    private val cron = ExecutionTime.forCron(SyncScheduleProperties.parseCron(props.cron))
     private val zone = ZoneId.of(props.zone)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + CoroutineName("broker-sync-scheduler"))
     @Volatile private var job: Job? = null
 
-    override fun start() {
+    fun start() {
         job = scope.launch { runForever() }
         log.info("Broker sync scheduled with cron '{}' ({}), next run at {}", props.cron, props.zone, nextRunAfter(clock.instant()))
     }
 
-    override fun stop() {
+    fun stop() {
         runBlocking { withTimeoutOrNull(SHUTDOWN_TIMEOUT.toMillis()) { job?.cancelAndJoin() } }
         scope.cancel()
         job = null
     }
 
-    override fun isRunning(): Boolean = job?.isActive == true
+    fun isRunning(): Boolean = job?.isActive == true
 
     /** Waits for each cron time, then syncs. A failed run is logged and the loop keeps going. */
     suspend fun runForever() {
@@ -77,7 +76,7 @@ class BrokerSyncScheduler(
     }
 
     fun nextRunAfter(instant: Instant): Instant =
-        requireNotNull(cron.next(instant.atZone(zone))) { "Cron '${props.cron}' never fires" }.toInstant()
+        cron.nextExecution(instant.atZone(zone)).orElseThrow { IllegalStateException("Cron '${props.cron}' never fires") }.toInstant()
 
     suspend fun runOnce(): SyncAllResult {
         val now = clock.instant()

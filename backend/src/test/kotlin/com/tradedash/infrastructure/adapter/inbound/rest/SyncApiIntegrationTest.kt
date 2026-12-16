@@ -1,10 +1,10 @@
 package com.tradedash.infrastructure.adapter.inbound.rest
 
+import com.tradedash.application.port.inbound.SkipReason
 import com.tradedash.application.port.outbound.BrokerCashTransaction
 import com.tradedash.application.port.outbound.BrokerExecution
 import com.tradedash.application.port.outbound.BrokerReport
 import com.tradedash.application.port.outbound.BrokerReportPort
-import com.tradedash.application.port.inbound.SkipReason
 import com.tradedash.domain.model.BrokerAccount
 import com.tradedash.domain.model.BrokerCredentials
 import com.tradedash.domain.model.CashTransactionType
@@ -13,46 +13,32 @@ import com.tradedash.domain.valueobject.BrokerType
 import com.tradedash.domain.valueobject.DateRange
 import com.tradedash.domain.valueobject.Side
 import com.tradedash.infrastructure.adapter.inbound.scheduler.BrokerSyncScheduler
+import com.tradedash.infrastructure.adapter.outbound.persistence.BrokerCredentialsTable
 import com.tradedash.infrastructure.adapter.outbound.persistence.PostgresTestBase
+import com.tradedash.support.ApiClient
+import com.tradedash.support.apiTest
+import com.tradedash.support.bean
 import com.tradedash.support.day
 import com.tradedash.support.dec
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
-import kotlinx.coroutines.reactor.awaitSingle
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.single
+import kotlinx.coroutines.flow.toList
+import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.r2dbc.selectAll
+import org.jetbrains.exposed.v1.r2dbc.update
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
-import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.boot.test.autoconfigure.web.reactive.AutoConfigureWebTestClient
-import org.springframework.boot.test.context.TestConfiguration
-import org.springframework.context.annotation.Bean
-import org.springframework.context.annotation.Import
-import org.springframework.http.MediaType
-import org.springframework.test.context.TestPropertySource
-import org.springframework.test.web.reactive.server.WebTestClient
-import org.springframework.test.web.reactive.server.expectBody
-import java.nio.ByteBuffer
+import org.koin.dsl.module
 import java.time.Instant
+import java.time.LocalDate
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 
 /** REST + scheduler inbound adapters over the real use cases and PostgreSQL, with a fake IBKR report adapter. */
-@AutoConfigureWebTestClient(timeout = "30s")
-@Import(SyncApiIntegrationTest.FakeIbkr::class)
-@TestPropertySource(properties = ["tradedash.ibkr.enabled=false"]) // the fake below replaces the real IBKR adapter
 class SyncApiIntegrationTest : PostgresTestBase() {
-
-    @Autowired lateinit var web: WebTestClient
-    @Autowired lateinit var scheduler: BrokerSyncScheduler
-    @Autowired lateinit var ibkr: RecordingBroker
-
-    @TestConfiguration
-    class FakeIbkr {
-        @Bean fun recordingIbkr() = RecordingBroker()
-    }
 
     class RecordingBroker : BrokerReportPort {
         override val broker = BrokerType.IBKR
@@ -78,109 +64,107 @@ class SyncApiIntegrationTest : PostgresTestBase() {
         }
     }
 
-    @BeforeEach fun reset() {
-        ibkr.ranges.clear()
-        ibkr.tokens.clear()
-        ibkr.gate = null
-        ibkr.started = null
-    }
+    private val ibkr = RecordingBroker()
+    private lateinit var scheduler: BrokerSyncScheduler
 
-    private fun register(broker: String = "IBKR", alias: String = "IBKR main", currency: String = "eur") =
-        web.post().uri("/api/accounts").contentType(MediaType.APPLICATION_JSON)
-            .bodyValue("""{"brokerType":"$broker","alias":"$alias","baseCurrency":"$currency"}""")
-            .exchange()
+    private fun api(block: suspend ApiClient.() -> Unit) =
+        apiTest(brokers = listOf(module { single<BrokerReportPort> { ibkr } }), onStart = { scheduler = bean() }, block = block)
 
-    private fun registerId(broker: String = "IBKR", withCredentials: Boolean = true): String {
-        val id = register(broker).expectStatus().isCreated.expectBody<Map<String, Any>>().returnResult().responseBody!!["id"] as String
-        if (withCredentials) putCredentials(id).expectStatus().isOk
+    private suspend fun ApiClient.register(broker: String = "IBKR", alias: String = "IBKR main", currency: String = "eur") =
+        post("/api/accounts", """{"brokerType":"$broker","alias":"$alias","baseCurrency":"$currency"}""")
+
+    private suspend fun ApiClient.registerId(broker: String = "IBKR", withCredentials: Boolean = true): String {
+        val id = register(broker).expect(201).str("id")!!
+        if (withCredentials) putCredentials(id).expect(200)
         return id
     }
 
-    private fun putCredentials(id: Any, token: String = TOKEN, expiresOn: String = "2099-12-31", queryId: String? = "987654") =
-        web.put().uri("/api/accounts/{id}/credentials", id).contentType(MediaType.APPLICATION_JSON)
-            .bodyValue(
-                mapOf("token" to token, "queryId" to queryId, "tokenExpiresOn" to expiresOn),
-            )
-            .exchange()
+    private suspend fun ApiClient.putCredentials(id: Any, token: String = TOKEN, expiresOn: String = "2099-12-31", queryId: String? = "987654") =
+        put("/api/accounts/$id/credentials", """{"token":"$token","queryId":${queryId?.let { "\"$it\"" }},"tokenExpiresOn":"$expiresOn"}""")
 
-    private fun storedTokenBytes(id: String): ByteArray = runBlocking {
-        db.sql("SELECT token_ciphertext FROM broker_credentials WHERE account_id = :id").bind("id", UUID.fromString(id))
-            .map { row -> row.get("token_ciphertext", ByteBuffer::class.java)!!.let { b -> ByteArray(b.remaining()).also(b::get) } }
-            .one().awaitSingle()
+    private fun storedTokenBytes(id: String): ByteArray = sql {
+        BrokerCredentialsTable.selectAll().where { BrokerCredentialsTable.accountId eq UUID.fromString(id) }
+            .single()[BrokerCredentialsTable.tokenCiphertext]
     }
 
-    @Test fun `register, list and fetch accounts`() {
-        register().expectStatus().isCreated
-            .expectBody().jsonPath("$.brokerType").isEqualTo("IBKR").jsonPath("$.baseCurrency").isEqualTo("EUR")
-
-        web.get().uri("/api/accounts").exchange().expectStatus().isOk
-            .expectBody().jsonPath("$.length()").isEqualTo(1).jsonPath("$[0].alias").isEqualTo("IBKR main")
-        web.get().uri("/api/accounts/{id}", UUID.randomUUID()).exchange().expectStatus().isNotFound
+    private fun count(table: org.jetbrains.exposed.v1.core.Table, accountId: String): Long = sql {
+        val column = table.columns.single { it.name == "account_id" }
+        @Suppress("UNCHECKED_CAST")
+        val accountColumn = column as org.jetbrains.exposed.v1.core.Column<UUID>
+        table.selectAll().where { accountColumn eq UUID.fromString(accountId) }.count()
     }
 
-    @Test fun `invalid registrations are 400`() {
-        register(currency = "EURO").expectStatus().isBadRequest
-            .expectBody().jsonPath("$.detail").value<String> { assert(it.contains("currency")) }
-        register(alias = " ").expectStatus().isBadRequest
-        register(broker = "SCHWAB").expectStatus().isBadRequest
+    @Test fun `register, list and fetch accounts`() = api {
+        val created = register().expect(201)
+        assertEquals("IBKR", created.str("brokerType"))
+        assertEquals("EUR", created.str("baseCurrency"))
+
+        val list = get("/api/accounts").expect(200)
+        assertEquals(1, list.size())
+        assertEquals("IBKR main", list.str("[0].alias"))
+        get("/api/accounts/${UUID.randomUUID()}").expect(404)
+        get("/api/accounts/not-a-uuid").expect(400)
     }
 
-    @Test fun `manual sync stores trades and shows up in the sync history`() {
+    @Test fun `invalid registrations are 400 problem responses`() = api {
+        val problem = register(currency = "EURO").expect(400)
+        assertTrue(problem.str("detail")!!.contains("currency"), problem.body)
+        assertEquals("application/problem+json", problem.contentType?.substringBefore(';'))
+        assertEquals(400, problem.int("status"))
+        assertEquals("/api/accounts", problem.str("instance"))
+        register(alias = " ").expect(400)
+        register(broker = "SCHWAB").expect(400)
+        post("/api/accounts", "{not json").expect(400)
+    }
+
+    @Test fun `manual sync stores trades and shows up in the sync history`() = api {
         val id = registerId()
 
-        web.post().uri("/api/accounts/{id}/sync", id).contentType(MediaType.APPLICATION_JSON)
-            .bodyValue("""{"from":"2025-01-01","to":"2025-01-31"}""")
-            .exchange().expectStatus().isOk
-            .expectBody()
-            .jsonPath("$.status").isEqualTo("SUCCEEDED")
-            .jsonPath("$.recordsFetched").isEqualTo(3)
-            .jsonPath("$.recordsInserted").isEqualTo(3)
+        val run = post("/api/accounts/$id/sync", """{"from":"2025-01-01","to":"2025-01-31"}""").expect(200)
+        assertEquals("SUCCEEDED", run.str("status"))
+        assertEquals(3, run.int("recordsFetched"))
+        assertEquals(3, run.int("recordsInserted"))
         assertEquals(DateRange(Instant.parse("2025-01-01T00:00:00Z"), Instant.parse("2025-02-01T00:00:00Z")), ibkr.ranges.single())
 
         // Without a body the broker's default period is used; nothing new is inserted the second time.
-        web.post().uri("/api/accounts/{id}/sync", id).exchange().expectStatus().isOk
-            .expectBody().jsonPath("$.recordsInserted").isEqualTo(0)
+        assertEquals(0, post("/api/accounts/$id/sync").expect(200).int("recordsInserted"))
         assertEquals(null, ibkr.ranges.last())
 
-        web.get().uri("/api/accounts/{id}/sync-runs?limit=5", id).exchange().expectStatus().isOk
-            .expectBody().jsonPath("$.length()").isEqualTo(2)
-            .jsonPath("$[0].recordsInserted").isEqualTo(0)
-            .jsonPath("$[1].recordsInserted").isEqualTo(3)
+        val history = get("/api/accounts/$id/sync-runs?limit=5").expect(200)
+        assertEquals(2, history.size())
+        assertEquals(0, history.int("[0].recordsInserted"))
+        assertEquals(3, history.int("[1].recordsInserted"))
     }
 
-    @Test fun `sync errors map to 4xx`() {
+    @Test fun `sync errors map to 4xx`() = api {
         val id = registerId()
         val t212 = registerId("TRADING_212", withCredentials = false)
         val noCreds = registerId(withCredentials = false)
-        web.post().uri("/api/accounts/{id}/sync", noCreds).exchange().expectStatus().isEqualTo(422)
-            .expectBody().jsonPath("$.detail").value<String> { assert("No broker credentials" in it) }
-        web.post().uri("/api/accounts/{id}/sync", UUID.randomUUID()).exchange().expectStatus().isNotFound
-        web.post().uri("/api/accounts/{id}/sync", t212).exchange().expectStatus().isEqualTo(422)
-        web.post().uri("/api/accounts/{id}/sync", id).contentType(MediaType.APPLICATION_JSON)
-            .bodyValue("""{"from":"2025-02-01","to":"2025-01-01"}""").exchange().expectStatus().isBadRequest
-        web.post().uri("/api/accounts/{id}/sync", id).contentType(MediaType.APPLICATION_JSON)
-            .bodyValue("""{"from":"2025-02-01"}""").exchange().expectStatus().isBadRequest
-        web.get().uri("/api/accounts/{id}/sync-runs?limit=0", id).exchange().expectStatus().isBadRequest
+        assertTrue("No broker credentials" in post("/api/accounts/$noCreds/sync").expect(422).str("detail")!!)
+        post("/api/accounts/${UUID.randomUUID()}/sync").expect(404)
+        post("/api/accounts/$t212/sync").expect(422)
+        post("/api/accounts/$id/sync", """{"from":"2025-02-01","to":"2025-01-01"}""").expect(400)
+        post("/api/accounts/$id/sync", """{"from":"2025-02-01"}""").expect(400)
+        post("/api/accounts/$id/sync", """{"from":"yesterday","to":"2025-01-01"}""").expect(400)
+        get("/api/accounts/$id/sync-runs?limit=0").expect(400)
+        get("/api/accounts/$id/sync-runs?limit=abc").expect(400)
     }
 
-    @Test fun `a second sync while one is running is 409`() = runBlocking {
+    @Test fun `a second sync while one is running is 409`() = api {
         val id = registerId()
         ibkr.gate = CompletableDeferred()
         ibkr.started = CompletableDeferred()
 
-        val first = async(Dispatchers.IO) {
-            web.post().uri("/api/accounts/{id}/sync", id).exchange().expectStatus().isOk
-                .expectBody().jsonPath("$.status").isEqualTo("SUCCEEDED")
+        coroutineScope {
+            val first = async { post("/api/accounts/$id/sync") }
+            ibkr.started!!.await()
+            post("/api/accounts/$id/sync").expect(409)
+            ibkr.gate!!.complete(Unit)
+            assertEquals("SUCCEEDED", first.await().expect(200).str("status"))
         }
-        withTimeout(20_000) { ibkr.started!!.await() }
-
-        web.post().uri("/api/accounts/{id}/sync", id).exchange().expectStatus().isEqualTo(409)
-        ibkr.gate!!.complete(Unit)
-        first.await()
-        Unit
     }
 
-    @Test fun `scheduled run syncs every enabled account over the lookback window`() = runBlocking {
+    @Test fun `scheduled run syncs every enabled account over the lookback window`() = api {
         val ibkrAccount = registerId()
         registerId("TRADING_212", withCredentials = false)
 
@@ -192,89 +176,78 @@ class SyncApiIntegrationTest : PostgresTestBase() {
         assertEquals(7L, java.time.Duration.between(range.from, range.toExclusive).toDays())
     }
 
-    private fun count(table: String, accountId: String): Long = runBlocking {
-        db.sql("SELECT COUNT(*) AS n FROM $table WHERE account_id = :id").bind("id", UUID.fromString(accountId))
-            .map { row -> (row.get("n") as Number).toLong() }.one().awaitSingle()
-    }
-
-    @Test fun `POST api-sync syncs every enabled account and stores the data in the database`() {
+    @Test fun `POST api-sync syncs every enabled account and stores the data in the database`() = api {
         val ibkrAccount = registerId()
         val t212 = registerId("TRADING_212", withCredentials = false)
 
-        web.post().uri("/api/sync").contentType(MediaType.APPLICATION_JSON)
-            .bodyValue("""{"from":"2025-01-01","to":"2025-01-31"}""")
-            .exchange().expectStatus().isOk
-            .expectBody()
-            .jsonPath("$.runs.length()").isEqualTo(1)
-            .jsonPath("$.runs[0].accountId").isEqualTo(ibkrAccount)
-            .jsonPath("$.runs[0].status").isEqualTo("SUCCEEDED")
-            .jsonPath("$.runs[0].recordsInserted").isEqualTo(3)
-            .jsonPath("$.skipped[0].accountId").isEqualTo(t212)
-            .jsonPath("$.skipped[0].reason").isEqualTo("BROKER_NOT_SUPPORTED")
+        val all = post("/api/sync", """{"from":"2025-01-01","to":"2025-01-31"}""").expect(200)
+        assertEquals(1, all.size("runs"))
+        assertEquals(ibkrAccount, all.str("runs[0].accountId"))
+        assertEquals("SUCCEEDED", all.str("runs[0].status"))
+        assertEquals(3, all.int("runs[0].recordsInserted"))
+        assertEquals(t212, all.str("skipped[0].accountId"))
+        assertEquals("BROKER_NOT_SUPPORTED", all.str("skipped[0].reason"))
 
-        assertEquals(2, count("executions", ibkrAccount))
-        assertEquals(1, count("cash_transactions", ibkrAccount))
-        assertEquals(1, count("closed_trades", ibkrAccount)) // FIFO rebuilt from the buy + sell
-        assertEquals(1, count("sync_runs", ibkrAccount))
-        assertEquals(0, count("sync_runs", t212))
+        assertEquals(2, count(com.tradedash.infrastructure.adapter.outbound.persistence.ExecutionsTable, ibkrAccount))
+        assertEquals(1, count(com.tradedash.infrastructure.adapter.outbound.persistence.CashTransactionsTable, ibkrAccount))
+        assertEquals(1, count(com.tradedash.infrastructure.adapter.outbound.persistence.ClosedTradesTable, ibkrAccount)) // FIFO rebuilt
+        assertEquals(1, count(com.tradedash.infrastructure.adapter.outbound.persistence.SyncRunsTable, ibkrAccount))
+        assertEquals(0, count(com.tradedash.infrastructure.adapter.outbound.persistence.SyncRunsTable, t212))
 
         // Running it again stores nothing twice.
-        web.post().uri("/api/sync").exchange().expectStatus().isOk
-            .expectBody().jsonPath("$.runs[0].recordsInserted").isEqualTo(0)
-        assertEquals(2, count("executions", ibkrAccount))
-        assertEquals(2, count("sync_runs", ibkrAccount))
+        assertEquals(0, post("/api/sync").expect(200).int("runs[0].recordsInserted"))
+        assertEquals(2, count(com.tradedash.infrastructure.adapter.outbound.persistence.ExecutionsTable, ibkrAccount))
+        assertEquals(2, count(com.tradedash.infrastructure.adapter.outbound.persistence.SyncRunsTable, ibkrAccount))
     }
 
-    @Test fun `credentials are stored encrypted and never returned`() {
+    @Test fun `credentials are stored encrypted and never returned`() = api {
         val id = registerId(withCredentials = false)
-        web.get().uri("/api/accounts/{id}/credentials", id).exchange().expectStatus().isNotFound
+        get("/api/accounts/$id/credentials").expect(404)
 
-        val body = putCredentials(id).expectStatus().isOk.expectBody(String::class.java).returnResult().responseBody!!
-        assert(TOKEN !in body) { body }
-        web.get().uri("/api/accounts/{id}/credentials", id).exchange().expectStatus().isOk
-            .expectBody()
-            .jsonPath("$.tokenHint").isEqualTo("****" + TOKEN.takeLast(4))
-            .jsonPath("$.queryId").isEqualTo("987654")
-            .jsonPath("$.externalAccountId").doesNotExist()
-            .jsonPath("$.tokenExpiresOn").isEqualTo("2099-12-31")
-            .jsonPath("$.expired").isEqualTo(false)
-            .jsonPath("$.token").doesNotExist()
+        val saved = putCredentials(id).expect(200)
+        assertTrue(TOKEN !in saved.body, saved.body)
+        val status = get("/api/accounts/$id/credentials").expect(200)
+        assertEquals("****" + TOKEN.takeLast(4), status.str("tokenHint"))
+        assertEquals("987654", status.str("queryId"))
+        assertEquals("2099-12-31", status.str("tokenExpiresOn"))
+        assertEquals(false, status.bool("expired"))
+        assertEquals(null, status.at("token"))
+        assertEquals(null, status.at("externalAccountId"))
 
         val stored = storedTokenBytes(id)
-        assert(TOKEN !in String(stored, Charsets.ISO_8859_1)) { "token must not be in the database in plain text" }
+        assertTrue(TOKEN !in String(stored, Charsets.ISO_8859_1), "token must not be in the database in plain text")
 
         // The sync reads the token from the database.
-        web.post().uri("/api/accounts/{id}/sync", id).exchange().expectStatus().isOk
-        assertEquals(listOf(TOKEN), ibkr.tokens)
+        post("/api/accounts/$id/sync").expect(200)
+        assertEquals(listOf(TOKEN), ibkr.tokens.toList())
 
         // Replacing it takes effect on the next sync.
-        putCredentials(id, token = "SECOND-TOKEN-0000000000").expectStatus().isOk
-        web.post().uri("/api/accounts/{id}/sync", id).exchange().expectStatus().isOk
+        putCredentials(id, token = "SECOND-TOKEN-0000000000").expect(200)
+        post("/api/accounts/$id/sync").expect(200)
         assertEquals("SECOND-TOKEN-0000000000", ibkr.tokens.last())
 
-        web.delete().uri("/api/accounts/{id}/credentials", id).exchange().expectStatus().isNoContent
-        web.delete().uri("/api/accounts/{id}/credentials", id).exchange().expectStatus().isNotFound
-        web.post().uri("/api/accounts/{id}/sync", id).exchange().expectStatus().isEqualTo(422)
+        delete("/api/accounts/$id/credentials").expect(204)
+        delete("/api/accounts/$id/credentials").expect(404)
+        post("/api/accounts/$id/sync").expect(422)
     }
 
-    @Test fun `invalid credentials are 400 and an expired token blocks the sync`() {
+    @Test fun `invalid credentials are 400 and an expired token blocks the sync`() = api {
         val id = registerId(withCredentials = false)
-        putCredentials(id, queryId = null).expectStatus().isBadRequest
-        putCredentials(id, expiresOn = "2020-01-01").expectStatus().isBadRequest
-        putCredentials(id, token = " ").expectStatus().isBadRequest
-        putCredentials(UUID.randomUUID()).expectStatus().isNotFound
+        putCredentials(id, queryId = null).expect(400)
+        putCredentials(id, expiresOn = "2020-01-01").expect(400)
+        putCredentials(id, token = " ").expect(400)
+        putCredentials(UUID.randomUUID()).expect(404)
 
-        putCredentials(id).expectStatus().isOk
-        runBlocking {
-            db.sql("UPDATE broker_credentials SET token_expires_on = DATE '2020-01-01' WHERE account_id = :id")
-                .bind("id", UUID.fromString(id)).fetch().rowsUpdated().awaitSingle()
+        putCredentials(id).expect(200)
+        sql {
+            BrokerCredentialsTable.update({ BrokerCredentialsTable.accountId eq UUID.fromString(id) }) {
+                it[tokenExpiresOn] = LocalDate.of(2020, 1, 1)
+            }
         }
-        web.get().uri("/api/accounts/{id}/credentials", id).exchange().expectBody().jsonPath("$.expired").isEqualTo(true)
-        web.post().uri("/api/accounts/{id}/sync", id).exchange().expectStatus().isEqualTo(422)
-            .expectBody().jsonPath("$.detail").value<String> { assert("expired on 2020-01-01" in it) }
-        web.post().uri("/api/sync").exchange().expectStatus().isOk
-            .expectBody().jsonPath("$.skipped[0].reason").isEqualTo("TOKEN_EXPIRED")
-        assertEquals(emptyList<String>(), ibkr.tokens)
+        assertEquals(true, get("/api/accounts/$id/credentials").bool("expired"))
+        assertTrue("expired on 2020-01-01" in post("/api/accounts/$id/sync").expect(422).str("detail")!!)
+        assertEquals("TOKEN_EXPIRED", post("/api/sync").expect(200).str("skipped[0].reason"))
+        assertEquals(emptyList<String>(), ibkr.tokens.toList())
     }
 
     companion object {

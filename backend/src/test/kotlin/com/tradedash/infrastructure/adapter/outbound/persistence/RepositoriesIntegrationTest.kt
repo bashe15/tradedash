@@ -25,16 +25,17 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
-import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.dao.DataIntegrityViolationException
+import kotlinx.coroutines.flow.single
+import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.r2dbc.selectAll
 
 class RepositoriesIntegrationTest : PostgresTestBase() {
 
-    @Autowired lateinit var accounts: R2dbcBrokerAccountRepository
-    @Autowired lateinit var executions: R2dbcExecutionRepository
-    @Autowired lateinit var cashTxs: R2dbcCashTransactionRepository
-    @Autowired lateinit var closedTrades: R2dbcClosedTradeRepository
-    @Autowired lateinit var syncRuns: R2dbcSyncRunRepository
+    private val accounts get() = koin.get<ExposedBrokerAccountRepository>()
+    private val executions get() = koin.get<ExposedExecutionRepository>()
+    private val cashTxs get() = koin.get<ExposedCashTransactionRepository>()
+    private val closedTrades get() = koin.get<ExposedClosedTradeRepository>()
+    private val syncRuns get() = koin.get<ExposedSyncRunRepository>()
 
     private suspend fun account(id: AccountId = ACCOUNT, alias: String = "Main") =
         accounts.save(BrokerAccount(id, BrokerType.IBKR, alias, Currency.EUR, T0))
@@ -73,17 +74,19 @@ class RepositoriesIntegrationTest : PostgresTestBase() {
         assertDecimal("100", e1.multiplier)
         assertEquals(day(0), e1.executedAt)
 
-        val basePrice = db.sql("SELECT price FROM executions WHERE external_execution_id = 'e1'")
-            .map { row, _ -> row.get("price", java.math.BigDecimal::class.java)!! }.one().block()
+        val basePrice = sql {
+            ExecutionsTable.selectAll().where { ExecutionsTable.externalId eq "e1" }.single()[ExecutionsTable.price]
+        }
         assertDecimal("92.2549296286", basePrice) // 101.123456789 * 0.9123, HALF_EVEN at 10dp
     }
 
     @Test fun `execution insert batch is atomic`() {
         runBlocking { account() }
         val orphan = execution("x2", Side.BUY, "1", "1", day(0), account = AccountId.random()) // FK violation
-        assertThrows<DataIntegrityViolationException> {
+        val e = assertThrows<Exception> {
             runBlocking { executions.insertIfAbsent(listOf(execution("x1", Side.BUY, "1", "1", day(0)), orphan)) }
         }
+        assertTrue(e.isIntegrityViolation(), "foreign key violation, got $e")
         assertTrue(runBlocking { executions.findByAccount(ACCOUNT).toList() }.isEmpty())
     }
 
