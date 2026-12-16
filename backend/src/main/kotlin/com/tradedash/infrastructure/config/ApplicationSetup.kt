@@ -4,6 +4,7 @@ import com.tradedash.infrastructure.adapter.inbound.rest.ApiJson
 import com.tradedash.infrastructure.adapter.inbound.rest.routes.brokerAccountRoutes
 import com.tradedash.infrastructure.adapter.inbound.rest.routes.brokerCredentialsRoutes
 import com.tradedash.infrastructure.adapter.inbound.rest.routes.healthRoutes
+import com.tradedash.infrastructure.adapter.inbound.rest.routes.statsRoutes
 import com.tradedash.infrastructure.adapter.inbound.rest.problems
 import com.tradedash.infrastructure.adapter.inbound.rest.routes.syncRoutes
 import com.tradedash.infrastructure.adapter.inbound.rest.routes.userRoutes
@@ -67,6 +68,7 @@ fun Application.configureApplication(config: AppConfig, brokers: List<Module> = 
         brokerAccountRoutes(get(), get())
         brokerCredentialsRoutes(get())
         syncRoutes(get(), get(), get())
+        statsRoutes(get(), get(), get())
         userRoutes(get())
         swaggerUI(path = "swagger-ui", swaggerFile = "openapi.yaml")
     }

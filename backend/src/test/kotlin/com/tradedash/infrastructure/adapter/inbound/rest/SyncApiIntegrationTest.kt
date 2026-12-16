@@ -136,6 +136,36 @@ class SyncApiIntegrationTest : PostgresTestBase() {
         assertEquals(3, history.int("[1].recordsInserted"))
     }
 
+    @Test fun `trades, positions and dashboard read the synced data`() = api {
+        get("/api/dashboard").expect(422) // no accounts yet
+        val id = registerId()
+        post("/api/accounts/$id/sync").expect(200)
+
+        val trades = get("/api/trades?accountId=$id").expect(200)
+        assertEquals(1, trades.size())
+        assertEquals("SAP", trades.str("[0].ticker"))
+        assertEquals("LONG", trades.str("[0].direction"))
+        assertEquals("EUR", trades.str("[0].currency"))
+        assertEquals("WIN", trades.str("[0].outcome"))
+        assertEquals(0, get("/api/trades?ticker=AAPL").expect(200).size())
+        assertEquals(0, get("/api/trades?from=2099-01-01").expect(200).size())
+
+        assertEquals(0, get("/api/positions").expect(200).size())
+
+        val dashboard = get("/api/dashboard?accountId=$id&zone=Europe/Berlin").expect(200)
+        assertEquals("EUR", dashboard.str("currency"))
+        assertEquals(1, dashboard.int("trades.totalTrades"))
+        assertEquals(1, dashboard.int("trades.winningTrades"))
+        assertEquals(dec("2.2"), dec(dashboard.str("cashFlows.dividends")!!))
+        assertTrue(dashboard.size("equityCurve") > 0, dashboard.body)
+
+        get("/api/trades?accountId=nope").expect(400)
+        get("/api/trades?from=2025-13-01").expect(400)
+        get("/api/trades?from=2025-02-01&to=2025-01-01").expect(400)
+        get("/api/dashboard?zone=Mars/Base").expect(400)
+        get("/api/positions?accountId=${UUID.randomUUID()}").expect(404)
+    }
+
     @Test fun `sync errors map to 4xx`() = api {
         val id = registerId()
         val t212 = registerId("TRADING_212", withCredentials = false)
