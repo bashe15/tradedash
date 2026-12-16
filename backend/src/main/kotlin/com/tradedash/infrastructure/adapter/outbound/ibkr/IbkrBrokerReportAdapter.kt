@@ -11,18 +11,22 @@ import com.tradedash.domain.valueobject.DateRange
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.slf4j.LoggerFactory
+import java.time.Clock
 import java.time.LocalDate
 import java.time.ZoneId
 
 /**
  * [BrokerReportPort] for Interactive Brokers via the Flex Web Service.
  * Ranges longer than IBKR's 365-day limit are fetched in consecutive windows and merged.
+ * Requests always end on the last completed day: IBKR answers 1003 "Statement is not available" for a period
+ * that ends today or later.
  */
 class IbkrBrokerReportAdapter(
     private val client: IbkrFlexClient,
     private val parser: IbkrFlexStatementParser,
     private val mapper: IbkrActivityMapper,
     private val props: IbkrProperties,
+    private val clock: Clock = Clock.systemUTC(),
 ) : BrokerReportPort {
 
     private val log = LoggerFactory.getLogger(javaClass)
@@ -34,7 +38,12 @@ class IbkrBrokerReportAdapter(
             token = credentials.token.value,
             queryId = requireNotNull(credentials.queryId) { "IBKR credentials for account ${account.id} have no Flex Query ID" },
         )
-        val windows: List<Pair<LocalDate, LocalDate>?> = range?.let { dateWindows(it, props.zone) } ?: listOf(null)
+        val lastCompleteDay = LocalDate.now(clock.withZone(props.zone)).minusDays(1)
+        val windows: List<Pair<LocalDate, LocalDate>?> = range?.let { dateWindows(it, props.zone, lastCompleteDay) } ?: listOf(null)
+        if (windows.isEmpty()) {
+            log.info("IBKR: nothing to fetch, the requested period has no completed day yet (last completed day {})", lastCompleteDay)
+            return BrokerReport(emptyList(), emptyList())
+        }
         val executions = LinkedHashMap<String, BrokerExecution>()
         val cash = LinkedHashMap<String, BrokerCashTransaction>()
 
@@ -75,10 +84,14 @@ class IbkrBrokerReportAdapter(
     companion object {
         const val MAX_DAYS_PER_REQUEST = 365L
 
-        /** Inclusive [from, to] date windows covering [range] in [zone], each at most 365 days. */
-        fun dateWindows(range: DateRange, zone: ZoneId): List<Pair<LocalDate, LocalDate>> {
+        /**
+         * Inclusive [from, to] date windows covering [range] in [zone], each at most 365 days, ending no later than
+         * [lastCompleteDay]. Empty when the whole range is after it.
+         */
+        fun dateWindows(range: DateRange, zone: ZoneId, lastCompleteDay: LocalDate): List<Pair<LocalDate, LocalDate>> {
             val from = range.from.atZone(zone).toLocalDate()
-            val to = range.toExclusive.minusNanos(1).atZone(zone).toLocalDate()
+            val to = minOf(range.toExclusive.minusNanos(1).atZone(zone).toLocalDate(), lastCompleteDay)
+            if (from.isAfter(to)) return emptyList()
             return generateSequence(from) { start -> start.plusDays(MAX_DAYS_PER_REQUEST).takeIf { !it.isAfter(to) } }
                 .map { start -> start to minOf(start.plusDays(MAX_DAYS_PER_REQUEST - 1), to) }
                 .toList()

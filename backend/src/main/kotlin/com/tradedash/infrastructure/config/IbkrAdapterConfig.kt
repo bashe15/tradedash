@@ -14,6 +14,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.web.reactive.function.client.WebClient
+import java.time.Clock
 
 /**
  * On by default: whether an IBKR account can sync depends on the credentials stored for it in the database.
@@ -38,6 +39,6 @@ class IbkrAdapterConfig {
         IbkrFlexClient(http, props, limiter)
 
     @Bean
-    fun ibkrBrokerReportAdapter(client: IbkrFlexClient, props: IbkrProperties): BrokerReportPort =
-        IbkrBrokerReportAdapter(client, IbkrFlexStatementParser(), IbkrActivityMapper(props.zone, props.includeForexConversions), props)
+    fun ibkrBrokerReportAdapter(client: IbkrFlexClient, props: IbkrProperties, clock: Clock): BrokerReportPort =
+        IbkrBrokerReportAdapter(client, IbkrFlexStatementParser(), IbkrActivityMapper(props.zone, props.includeForexConversions), props, clock)
 }

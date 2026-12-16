@@ -16,6 +16,8 @@ data class FlexCredentials(val token: String, val queryId: String) {
     override fun toString() = "FlexCredentials(token=****, queryId=$queryId)"
 }
 
+private const val STATEMENT_NOT_AVAILABLE = 1003
+
 class IbkrFlexClient(
     private val http: FlexHttpGateway,
     private val props: IbkrProperties,
@@ -35,7 +37,11 @@ class IbkrFlexClient(
         val referenceCode = withRetries("SendRequest", props.maxSendAttempts) {
             when (val response = call("SendRequest", sendParams)) {
                 is FlexResponse.Accepted -> response.referenceCode
-                is FlexResponse.Failure -> throw response.toException()
+                is FlexResponse.Failure -> throw if (response.code == STATEMENT_NOT_AVAILABLE) {
+                    statementNotAvailable(fromDate, toDate)
+                } else {
+                    response.toException()
+                }
                 is FlexResponse.Statement -> throw IbkrFlexException(null, "SendRequest returned a statement instead of a reference code", false)
             }
         }
@@ -51,6 +57,15 @@ class IbkrFlexClient(
             }
         }.also { log.info("IBKR Flex statement {} received ({} chars)", referenceCode, it.length) }
     }
+
+    private fun statementNotAvailable(fromDate: LocalDate?, toDate: LocalDate?) = IbkrFlexException(
+        STATEMENT_NOT_AVAILABLE,
+        "IBKR Flex error 1003: Statement is not available for " +
+            (if (fromDate != null) "$fromDate..$toDate" else "the Flex query's own period") +
+            ". Check that: the Flex query or token wasn't created in the last ~15 minutes (IBKR needs time to activate them); " +
+            "the query ID is right; the query's period and account have data. Periods ending today or later are not available yet.",
+        retryable = false,
+    )
 
     private suspend fun call(endpoint: String, params: Map<String, String>): FlexResponse {
         val body = limiter.withPermit { http.get("${props.baseUrl.trimEnd('/')}/$endpoint", params) }
