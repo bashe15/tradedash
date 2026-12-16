@@ -1,0 +1,15 @@
+{
+  "name": "tradedash-frontend",
+  "private": true,
+  "packageManager": "pnpm@10.34.10",
+  "scripts": {
+    "dev": "pnpm --filter web dev",
+    "build": "turbo run build",
+    "typecheck": "turbo run typecheck",
+    "gen:api": "pnpm --filter @tradedash/core gen:api"
+  },
+  "devDependencies": {
+    "turbo": "^2.11.16",
+    "typescript": "~5.9.3"
+  }
+}
