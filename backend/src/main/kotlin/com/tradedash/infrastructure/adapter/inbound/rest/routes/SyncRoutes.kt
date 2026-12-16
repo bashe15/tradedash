@@ -1,10 +1,16 @@
-package com.tradedash.infrastructure.adapter.inbound.rest
+package com.tradedash.infrastructure.adapter.inbound.rest.routes
 
 import com.tradedash.application.port.inbound.GetSyncRunsUseCase
 import com.tradedash.application.port.inbound.SyncAllAccountsUseCase
 import com.tradedash.application.port.inbound.SyncBrokerCommand
 import com.tradedash.application.port.inbound.SyncBrokerUseCase
 import com.tradedash.domain.valueobject.AccountId
+import com.tradedash.infrastructure.adapter.inbound.rest.SyncAllResponse
+import com.tradedash.infrastructure.adapter.inbound.rest.SyncRequest
+import com.tradedash.infrastructure.adapter.inbound.rest.SyncRunResponse
+import com.tradedash.infrastructure.adapter.inbound.rest.intQuery
+import com.tradedash.infrastructure.adapter.inbound.rest.receiveOptional
+import com.tradedash.infrastructure.adapter.inbound.rest.uuidParam
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
@@ -22,7 +28,7 @@ fun Route.syncRoutes(syncBroker: SyncBrokerUseCase, syncAll: SyncAllAccountsUseC
     }
     get("/api/accounts/{accountId}/sync-runs") {
         val accountId = AccountId(call.uuidParam("accountId"))
-        call.respond(syncRuns.recent(accountId, call.intQuery("limit", 20)).map(SyncRunResponse::of))
+        call.respond(syncRuns.recent(accountId, call.intQuery("limit", 20)).map(SyncRunResponse.Companion::of))
     }
     /** Syncs every account whose broker is supported and stores executions, cash transactions and closed trades. */
     post("/api/sync") {

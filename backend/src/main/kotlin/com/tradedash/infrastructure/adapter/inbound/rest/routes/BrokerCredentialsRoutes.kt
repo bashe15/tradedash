@@ -1,8 +1,11 @@
-package com.tradedash.infrastructure.adapter.inbound.rest
+package com.tradedash.infrastructure.adapter.inbound.rest.routes
 
 import com.tradedash.application.port.inbound.ManageBrokerCredentialsUseCase
 import com.tradedash.application.port.inbound.SaveBrokerCredentialsCommand
 import com.tradedash.domain.valueobject.AccountId
+import com.tradedash.infrastructure.adapter.inbound.rest.CredentialsResponse
+import com.tradedash.infrastructure.adapter.inbound.rest.SaveCredentialsRequest
+import com.tradedash.infrastructure.adapter.inbound.rest.uuidParam
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.plugins.NotFoundException
 import io.ktor.server.request.receive

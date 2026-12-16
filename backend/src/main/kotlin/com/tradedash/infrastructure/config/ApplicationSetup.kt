@@ -1,12 +1,12 @@
 package com.tradedash.infrastructure.config
 
 import com.tradedash.infrastructure.adapter.inbound.rest.ApiJson
-import com.tradedash.infrastructure.adapter.inbound.rest.brokerAccountRoutes
-import com.tradedash.infrastructure.adapter.inbound.rest.brokerCredentialsRoutes
-import com.tradedash.infrastructure.adapter.inbound.rest.healthRoutes
+import com.tradedash.infrastructure.adapter.inbound.rest.routes.brokerAccountRoutes
+import com.tradedash.infrastructure.adapter.inbound.rest.routes.brokerCredentialsRoutes
+import com.tradedash.infrastructure.adapter.inbound.rest.routes.healthRoutes
 import com.tradedash.infrastructure.adapter.inbound.rest.problems
-import com.tradedash.infrastructure.adapter.inbound.rest.syncRoutes
-import com.tradedash.infrastructure.adapter.inbound.rest.userRoutes
+import com.tradedash.infrastructure.adapter.inbound.rest.routes.syncRoutes
+import com.tradedash.infrastructure.adapter.inbound.rest.routes.userRoutes
 import com.tradedash.infrastructure.adapter.inbound.scheduler.BrokerSyncScheduler
 import kotlinx.coroutines.flow.firstOrNull
 import io.ktor.http.HttpHeaders

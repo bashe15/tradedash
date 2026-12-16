@@ -1,4 +1,4 @@
-package com.tradedash.infrastructure.adapter.inbound.rest
+package com.tradedash.infrastructure.adapter.inbound.rest.routes
 
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.response.respond
