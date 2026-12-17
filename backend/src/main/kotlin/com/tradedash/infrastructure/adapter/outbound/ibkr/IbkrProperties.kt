@@ -1,12 +1,9 @@
 package com.tradedash.infrastructure.adapter.outbound.ibkr
 
-import org.springframework.boot.context.properties.ConfigurationProperties
-import org.springframework.util.unit.DataSize
 import java.time.Duration
 import java.time.ZoneId
 
-/** Technical settings only. The token, query id and IBKR account come from the database per account. */
-@ConfigurationProperties(prefix = "tradedash.ibkr")
+/** tradedash.ibkr.* in application.yaml. Technical settings only. The token, query id and IBKR account come from the database per account. */
 data class IbkrProperties(
     val baseUrl: String = "https://ndcdyn.interactivebrokers.com/AccountManagement/FlexWebService",
     /** Time zone of the timestamps in Flex statements (IBKR default: US/Eastern). */
@@ -18,7 +15,8 @@ data class IbkrProperties(
     val maxSendAttempts: Int = 5,
     val maxPollAttempts: Int = 15,
     val requestTimeout: Duration = Duration.ofSeconds(60),
-    val maxResponseSize: DataSize = DataSize.ofMegabytes(64),
+    /** Statements larger than this are refused (bytes). */
+    val maxResponseBytes: Long = 64L * 1024 * 1024,
     val userAgent: String = "TradeDash/0.1",
 ) {
     init {

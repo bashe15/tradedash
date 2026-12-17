@@ -20,7 +20,7 @@ The system runs as **three isolated Docker containers** communicating over a pri
                         │              /api/* │ (Reverse Proxy)   │
                         │                     ▼                   │
                         │            [ tradedash-backend ]        │
-                        │            (Kotlin + Spring WebFlux)    │
+                        │            (Kotlin + Ktor + Koin)      │
                         │               │              │          │
                         │        R2DBC  │              │ HTTPS    │
                         │               ▼              ▼          │
@@ -43,7 +43,7 @@ The system runs as **three isolated Docker containers** communicating over a pri
 
 ## 3. Backend Architecture (Hexagonal / Ports & Adapters)
 
-The backend is built in **Kotlin (JVM 21)** with **Spring Boot WebFlux** and **Kotlin Coroutines (`suspend` / `Flow`)**, strictly enforcing dependency inversion:
+The backend is built in **Kotlin (JVM 21)** with **Ktor** (Netty), **Koin** for dependency injection, **Exposed** over R2DBC for PostgreSQL, and **Kotlin Coroutines (`suspend` / `Flow`)**, strictly enforcing dependency inversion:
 
 ```text
 [ Inbound Adapters ] ──────▶ [ Application Layer ] ──────▶ [ Domain Layer ]
@@ -59,7 +59,7 @@ The backend is built in **Kotlin (JVM 21)** with **Spring Boot WebFlux** and **K
 ```
 
 ### Core Financial & Domain Rules
-* **Zero Framework Leakage**: The `domain` package has zero imports from Spring, R2DBC, or Jackson.
+* **Zero Framework Leakage**: The `domain` package has zero imports from Ktor, Koin, Exposed, R2DBC, or serialization libraries.
 * **Exact Arithmetic**: All prices, quantities, commissions, and FX rates use `java.math.BigDecimal` with `RoundingMode.HALF_EVEN`.
 * **Idempotent Ingestion**: Every execution is stored with a unique composite key `(broker, external_execution_id)` so overlapping date-range syncs never duplicate trades.
 * **Multi-Currency Normalization**: Every trade records its native currency (`original_currency`, `original_price`, `original_fee`) alongside the FX rate to the user's reporting currency (`base_currency`, e.g., `EUR` or `USD`).
@@ -98,7 +98,7 @@ Managed deterministically via **Flyway** migrations (`backend/src/main/resources
 Structured with **`pnpm` workspaces** and **Turborepo**:
 
 * **`packages/core` (`@tradedash/core`)**: 100% platform-agnostic TypeScript package (no `window`, `document`, or DOM elements). Contains:
-  * Auto-generated OpenAPI TypeScript client & DTOs (synced from backend `/v3/api-docs`).
+  * Auto-generated OpenAPI TypeScript client & DTOs (generated from `backend/openapi.yaml`).
   * TanStack Query hooks (`useDashboardMetrics`, `useTrades`, `useTriggerSync`).
   * Chart data transformers (converting raw P&L series into equity curves, drawdown series, and win/loss buckets).
 * **`apps/web`**: React + Vite + Tailwind CSS + shadcn/ui + TradingView Lightweight Charts (equity/drawdown) + Recharts (breakdowns).

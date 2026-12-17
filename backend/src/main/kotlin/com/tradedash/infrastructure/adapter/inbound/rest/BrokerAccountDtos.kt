@@ -1,3 +1,5 @@
+@file:UseSerializers(UuidSerializer::class, InstantSerializer::class, LocalDateSerializer::class)
+
 package com.tradedash.infrastructure.adapter.inbound.rest
 
 import com.tradedash.application.port.inbound.CredentialsStatus
@@ -8,11 +10,14 @@ import com.tradedash.domain.model.SyncRun
 import com.tradedash.domain.model.SyncStatus
 import com.tradedash.domain.valueobject.BrokerType
 import com.tradedash.domain.valueobject.DateRange
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.UseSerializers
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
 import java.util.UUID
 
+@Serializable
 data class RegisterBrokerAccountRequest(
     val brokerType: BrokerType,
     val alias: String,
@@ -20,6 +25,7 @@ data class RegisterBrokerAccountRequest(
     val baseCurrency: String,
 )
 
+@Serializable
 data class BrokerAccountResponse(
     val id: UUID,
     val brokerType: BrokerType,
@@ -33,6 +39,7 @@ data class BrokerAccountResponse(
 }
 
 /** Both dates inclusive, read as UTC calendar days. Leave both out to use the broker's default period. */
+@Serializable
 data class SyncRequest(val from: LocalDate? = null, val to: LocalDate? = null) {
     fun toRange(): DateRange? {
         if (from == null && to == null) return null
@@ -42,6 +49,7 @@ data class SyncRequest(val from: LocalDate? = null, val to: LocalDate? = null) {
     }
 }
 
+@Serializable
 data class SyncAllResponse(
     val runs: List<SyncRunResponse>,
     val skipped: List<SkippedSyncResponse>,
@@ -54,8 +62,10 @@ data class SyncAllResponse(
     }
 }
 
+@Serializable
 data class SkippedSyncResponse(val accountId: UUID, val reason: SkipReason, val message: String)
 
+@Serializable
 data class SaveCredentialsRequest(
     /** IBKR: the Flex Web Service token. Write-only: never returned. */
     val token: String,
@@ -67,6 +77,7 @@ data class SaveCredentialsRequest(
     override fun toString() = "SaveCredentialsRequest(token=****, queryId=$queryId, tokenExpiresOn=$tokenExpiresOn)"
 }
 
+@Serializable
 data class CredentialsResponse(
     val accountId: UUID,
     val tokenHint: String,
@@ -85,6 +96,7 @@ data class CredentialsResponse(
     }
 }
 
+@Serializable
 data class SyncRunResponse(
     val id: UUID,
     val accountId: UUID,

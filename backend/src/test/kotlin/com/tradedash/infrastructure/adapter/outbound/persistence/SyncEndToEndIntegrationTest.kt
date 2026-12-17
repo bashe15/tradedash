@@ -30,22 +30,21 @@ import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
-import org.springframework.beans.factory.annotation.Autowired
 import java.time.Clock
 
-/** Full ingestion path: use cases (Spring-wired) + real PostgreSQL repositories, fake broker/FX adapters. */
+/** Full ingestion path: use cases (Koin-wired) + real PostgreSQL repositories, fake broker/FX adapters. */
 class SyncEndToEndIntegrationTest : PostgresTestBase() {
 
-    @Autowired lateinit var register: RegisterBrokerAccountUseCase
-    @Autowired lateinit var rebuild: RebuildClosedTradesUseCase
-    @Autowired lateinit var dashboard: GetDashboardMetricsUseCase
-    @Autowired lateinit var trades: GetTradesUseCase
-    @Autowired lateinit var positions: GetOpenPositionsUseCase
-    @Autowired lateinit var accounts: R2dbcBrokerAccountRepository
-    @Autowired lateinit var executions: R2dbcExecutionRepository
-    @Autowired lateinit var cashTxs: R2dbcCashTransactionRepository
-    @Autowired lateinit var syncRuns: R2dbcSyncRunRepository
-    @Autowired lateinit var credentialsRepo: BrokerCredentialsRepositoryPort
+    private val register get() = koin.get<RegisterBrokerAccountUseCase>()
+    private val rebuild get() = koin.get<RebuildClosedTradesUseCase>()
+    private val dashboard get() = koin.get<GetDashboardMetricsUseCase>()
+    private val trades get() = koin.get<GetTradesUseCase>()
+    private val positions get() = koin.get<GetOpenPositionsUseCase>()
+    private val accounts get() = koin.get<ExposedBrokerAccountRepository>()
+    private val executions get() = koin.get<ExposedExecutionRepository>()
+    private val cashTxs get() = koin.get<ExposedCashTransactionRepository>()
+    private val syncRuns get() = koin.get<ExposedSyncRunRepository>()
+    private val credentialsRepo get() = koin.get<BrokerCredentialsRepositoryPort>()
 
     private val broker = FakeBrokerReports(BrokerType.TRADING_212) {
         BrokerReport(

@@ -75,7 +75,6 @@ POSTGRES_PASSWORD=change_me_strong_password
 
 # --- Backend Service ---
 BASE_REPORTING_CURRENCY=EUR
-SPRING_PROFILES_ACTIVE=prod
 
 # --- Broker credentials (token, query ID) are stored in the DB, encrypted with this key ---
 CREDENTIALS_ENCRYPTION_KEY=   # openssl rand -base64 32
@@ -105,7 +104,7 @@ docker compose ps
 
 Once healthy:
 * **Web Dashboard**: Open [http://localhost:3000](http://localhost:3000)
-* **Backend OpenAPI / Swagger UI** (via Nginx proxy): [http://localhost:3000/api/swagger-ui.html](http://localhost:3000/api/swagger-ui.html)
+* **Backend OpenAPI / Swagger UI** (via Nginx proxy): [http://localhost:8080/swagger-ui](http://localhost:8080/swagger-ui) (health check: [http://localhost:8080/health](http://localhost:8080/health))
 
 ### Useful Container Commands
 ```bash
@@ -182,7 +181,7 @@ If you want fast iteration with hot-reload while keeping PostgreSQL in Docker:
    ```bash
    cd frontend
    pnpm install
-   pnpm --filter @tradedash/core generate:api   # Syncs types from http://localhost:8080/v3/api-docs
+   pnpm --filter @tradedash/core generate:api   # Generates types from backend/openapi.yaml
    pnpm --filter web dev                        # Starts Vite dev server on http://localhost:5173
    ```
 
