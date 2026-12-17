@@ -182,7 +182,7 @@ If you want fast iteration with hot-reload while keeping PostgreSQL in Docker:
    ```bash
    cd frontend
    pnpm install
-   pnpm --filter @tradedash/core generate:api   # Generates types from backend/openapi.yaml
+   pnpm --filter @tradedash/core gen:api        # Generates types from backend/openapi.yaml
    pnpm --filter web dev                        # Starts Vite dev server on http://localhost:5173
    ```
 
