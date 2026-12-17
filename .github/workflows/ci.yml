@@ -92,11 +92,16 @@ jobs:
       - uses: actions/checkout@v7
 
       # Builds both images the way production would and waits until every healthcheck reports healthy
-      - name: Start postgres + backend + frontend
+      # docker compose needs the key in every step that reads docker-compose.yml (up, logs, down),
+      # so it goes into GITHUB_ENV, which later steps of this job inherit. Masked in the logs.
+      - name: Generate a throwaway encryption key
         run: |
-          CREDENTIALS_ENCRYPTION_KEY="$(openssl rand -base64 32)"
-          export CREDENTIALS_ENCRYPTION_KEY
-          docker compose up --build --detach --wait --wait-timeout 180
+          key="$(openssl rand -base64 32)"
+          echo "::add-mask::$key"
+          echo "CREDENTIALS_ENCRYPTION_KEY=$key" >> "$GITHUB_ENV"
+
+      - name: Start postgres + backend + frontend
+        run: docker compose up --build --detach --wait --wait-timeout 180
 
       - name: Hit the health endpoints
         run: |
