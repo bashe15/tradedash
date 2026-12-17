@@ -45,6 +45,7 @@ class BrokerSyncScheduler(
     private val zone = ZoneId.of(props.zone)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + CoroutineName("broker-sync-scheduler"))
     @Volatile private var job: Job? = null
+    private var cycle = 0L
 
     fun start() {
         job = scope.launch { runForever() }
@@ -63,7 +64,11 @@ class BrokerSyncScheduler(
     suspend fun runForever() {
         while (coroutineContext.isActive) {
             val now = clock.instant()
-            delay(Duration.between(now, nextRunAfter(now)).toMillis().coerceAtLeast(0))
+            val next = nextRunAfter(now)
+            log.debug("Cycle {}: suspending for {} until {}", cycle + 1, Duration.between(now, next), next)
+            delay(Duration.between(now, next).toMillis().coerceAtLeast(0))
+            cycle++
+            log.debug("Cycle {}: woke up at {}", cycle, clock.instant())
             try {
                 runOnce()
             } catch (e: CancellationException) {
@@ -72,6 +77,7 @@ class BrokerSyncScheduler(
                 // Per-account failures are already stored as FAILED sync runs; this is e.g. the database being down.
                 log.error("Scheduled broker sync could not run", e)
             }
+            log.info("Next scheduled broker sync at {}", nextRunAfter(clock.instant()))
         }
     }
 

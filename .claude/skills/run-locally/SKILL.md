@@ -52,9 +52,10 @@ docker compose logs --since 10m backend | grep -E 'ERROR|WARN|IBKR|sync'
 ```bash
 docker compose up -d postgres
 cd backend
-set -a; source ../.env; set +a       # loads POSTGRES_* and CREDENTIALS_ENCRYPTION_KEY without printing them
-./gradlew run                        # not bootRun: this is Ktor, not Spring
+./gradlew run                        # not bootRun. The run task loads ../.env itself and points at localhost:5432
 ```
+
+Stop the backend container first (`docker compose stop backend`): it holds port 8080 and runs its own scheduler. `-Dkotlinx.coroutines.debug` is set by the run task, so log thread names show the coroutine (`@broker-sync-scheduler#2`). `LOG_LEVEL_SCHEDULER=DEBUG` / `LOG_LEVEL_IBKR=DEBUG` log each scheduler cycle and every Flex request. IntelliJ: shared run configuration `.run/Backend (debug scheduler).run.xml` (Gradle `run`, cron every 5 minutes, both at DEBUG).
 
 `application.yaml` defaults point at `localhost:5432/tradedash`. Set `SYNC_SCHEDULE_ENABLED=false` if you don't want the 06:00 UTC scheduled sync to fire.
 

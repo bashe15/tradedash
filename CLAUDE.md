@@ -30,7 +30,7 @@ docker run --rm -e JAVA_TOOL_OPTIONS=-XX:UseSVE=0 -v "$PWD":/workspace -v traded
 docker build -t tradedash-backend backend/
 ```
 
-Local JDK alternative: `cd backend && ./gradlew test` / `./gradlew run` (not `bootRun`, there is no Spring any more).
+Local JDK alternative: `cd backend && ./gradlew test` / `./gradlew run` (not `bootRun`, there is no Spring any more; it loads the root `.env` and targets the Docker postgres on localhost). IntelliJ: `.run/Backend (debug scheduler)` for debugging the sync scheduler coroutine.
 
 ## Rules
 
