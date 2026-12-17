@@ -1,6 +1,5 @@
 package com.tradedash.infrastructure.security
 
-import org.springframework.boot.context.properties.ConfigurationProperties
 import java.security.GeneralSecurityException
 import java.security.SecureRandom
 import java.util.Base64
@@ -8,7 +7,7 @@ import javax.crypto.Cipher
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
-@ConfigurationProperties(prefix = "tradedash.security")
+/** tradedash.security.* in application.yaml. */
 data class SecurityProperties(
     /** Base64 of 32 random bytes (AES-256). Generate with: openssl rand -base64 32 */
     val credentialsKey: String = "",

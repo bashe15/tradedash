@@ -1,38 +1,32 @@
 package com.tradedash.infrastructure.adapter.inbound.rest
 
 import com.tradedash.infrastructure.adapter.outbound.persistence.PostgresTestBase
-import kotlinx.coroutines.reactor.awaitSingle
-import kotlinx.coroutines.runBlocking
+import com.tradedash.infrastructure.adapter.outbound.persistence.UsersTable
+import com.tradedash.support.ApiClient
+import com.tradedash.support.apiTest
+import kotlinx.coroutines.flow.single
+import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.r2dbc.selectAll
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
-import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.boot.test.autoconfigure.web.reactive.AutoConfigureWebTestClient
-import org.springframework.http.MediaType
-import org.springframework.test.web.reactive.server.WebTestClient
-import org.springframework.test.web.reactive.server.expectBody
 import java.util.UUID
 
-@AutoConfigureWebTestClient(timeout = "30s")
 class UserApiIntegrationTest : PostgresTestBase() {
 
-    @Autowired lateinit var web: WebTestClient
+    private fun api(block: suspend ApiClient.() -> Unit) = apiTest(brokers = emptyList(), block = block)
 
-    private fun create(username: String = "Jovan", password: String = PASSWORD) =
-        web.post().uri("/api/users").contentType(MediaType.APPLICATION_JSON)
-            .bodyValue(mapOf("username" to username, "password" to password, "firstName" to "Jovan", "lastName" to "Bojchevski"))
-            .exchange()
+    private suspend fun ApiClient.create(username: String = "Jovan", password: String = PASSWORD) =
+        post("/api/users", """{"username":"$username","password":"$password","firstName":"Jovan","lastName":"Bojchevski"}""")
 
-    private fun createId(username: String = "Jovan"): String =
-        create(username).expectStatus().isCreated.expectBody<Map<String, Any>>().returnResult().responseBody!!["id"] as String
+    private suspend fun ApiClient.createId(username: String = "Jovan"): String = create(username).expect(201).str("id")!!
 
-    private fun storedHash(id: String): String = runBlocking {
-        db.sql("SELECT password_hash FROM users WHERE id = :id").bind("id", UUID.fromString(id))
-            .map { row -> row.get("password_hash", String::class.java)!! }.one().awaitSingle()
+    private fun storedHash(id: String): String = sql {
+        UsersTable.selectAll().where { UsersTable.id eq UUID.fromString(id) }.single()[UsersTable.passwordHash]
     }
 
-    @Test fun `full CRUD, and the password never leaves the server`() {
-        val body = create().expectStatus().isCreated.expectBody(String::class.java).returnResult().responseBody!!
+    @Test fun `full CRUD, and the password never leaves the server`() = api {
+        val body = create().expect(201).body
         assertTrue(PASSWORD !in body && "password" !in body.lowercase(), body)
         val id = createId("second.user")
 
@@ -40,40 +34,32 @@ class UserApiIntegrationTest : PostgresTestBase() {
         assertTrue(hash.startsWith("\$2a\$12\$"), "BCrypt, cost 12")
         assertTrue(PASSWORD !in hash)
 
-        web.get().uri("/api/users").exchange().expectStatus().isOk
-            .expectBody().jsonPath("$.length()").isEqualTo(2)
-            .jsonPath("$[0].username").isEqualTo("jovan")
-            .jsonPath("$[0].passwordHash").doesNotExist()
+        val list = get("/api/users").expect(200)
+        assertEquals(2, list.size())
+        assertEquals("jovan", list.str("[0].username"))
+        assertEquals(null, list.at("[0].passwordHash"))
 
-        web.put().uri("/api/users/{id}", id).contentType(MediaType.APPLICATION_JSON)
-            .bodyValue(mapOf("username" to "renamed", "firstName" to "Ana", "lastName" to "Petrova"))
-            .exchange().expectStatus().isOk
-            .expectBody().jsonPath("$.username").isEqualTo("renamed").jsonPath("$.firstName").isEqualTo("Ana")
-        web.get().uri("/api/users/{id}", id).exchange().expectStatus().isOk
-            .expectBody().jsonPath("$.lastName").isEqualTo("Petrova")
+        val updated = put("/api/users/$id", """{"username":"renamed","firstName":"Ana","lastName":"Petrova"}""").expect(200)
+        assertEquals("renamed", updated.str("username"))
+        assertEquals("Ana", updated.str("firstName"))
+        assertEquals("Petrova", get("/api/users/$id").expect(200).str("lastName"))
         assertEquals(hash, storedHash(id), "updating names keeps the password")
 
-        web.put().uri("/api/users/{id}/password", id).contentType(MediaType.APPLICATION_JSON)
-            .bodyValue(mapOf("currentPassword" to "wrong-password", "newPassword" to "another-pass-1"))
-            .exchange().expectStatus().isForbidden
-        web.put().uri("/api/users/{id}/password", id).contentType(MediaType.APPLICATION_JSON)
-            .bodyValue(mapOf("currentPassword" to PASSWORD, "newPassword" to "another-pass-1"))
-            .exchange().expectStatus().isNoContent
+        put("/api/users/$id/password", """{"currentPassword":"wrong-password","newPassword":"another-pass-1"}""").expect(403)
+        put("/api/users/$id/password", """{"currentPassword":"$PASSWORD","newPassword":"another-pass-1"}""").expect(204)
         assertTrue(storedHash(id) != hash)
 
-        web.delete().uri("/api/users/{id}", id).exchange().expectStatus().isNoContent
-        web.get().uri("/api/users/{id}", id).exchange().expectStatus().isNotFound
-        web.delete().uri("/api/users/{id}", id).exchange().expectStatus().isNotFound
+        delete("/api/users/$id").expect(204)
+        get("/api/users/$id").expect(404)
+        delete("/api/users/$id").expect(404)
     }
 
-    @Test fun `duplicates are 409 and bad input is 400`() {
+    @Test fun `duplicates are 409 and bad input is 400`() = api {
         createId("jovan")
-        create("JOVAN").expectStatus().isEqualTo(409)
-        create("x", PASSWORD).expectStatus().isBadRequest
-        create("valid.name", "short").expectStatus().isBadRequest
-            .expectBody().jsonPath("$.detail").value<String> { assertTrue("at least 8" in it) }
-        web.post().uri("/api/users").contentType(MediaType.APPLICATION_JSON)
-            .bodyValue(mapOf("username" to "nopass")).exchange().expectStatus().isBadRequest
+        create("JOVAN").expect(409)
+        create("x", PASSWORD).expect(400)
+        assertTrue("at least 8" in create("valid.name", "short").expect(400).str("detail")!!)
+        post("/api/users", """{"username":"nopass"}""").expect(400)
     }
 
     companion object {

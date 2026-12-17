@@ -201,13 +201,13 @@ set +a
 BACKEND_PORT="${SERVER_PORT:-8080}"
 WEB_PORT="${FRONTEND_PORT:-3000}"
 
-wait_for_url "Backend API" "http://localhost:${BACKEND_PORT}/actuator/health" || true
+wait_for_url "Backend API" "http://localhost:${BACKEND_PORT}/health" || true
 wait_for_url "Frontend Web" "http://localhost:${WEB_PORT}" || true
 
 echo ""
 log_success "TradeDash stack is initialized!"
 echo -e "  ${GREEN}Frontend Dashboard:${NC} http://localhost:${WEB_PORT}"
-echo -e "  ${GREEN}Backend API / Swagger:${NC} http://localhost:${BACKEND_PORT}/swagger-ui.html"
+echo -e "  ${GREEN}Backend API / Swagger:${NC} http://localhost:${BACKEND_PORT}/swagger-ui"
 echo -e "  ${GREEN}PostgreSQL:${NC}           localhost:5432 (DB: ${POSTGRES_DB:-tradedash})"
 echo ""
 

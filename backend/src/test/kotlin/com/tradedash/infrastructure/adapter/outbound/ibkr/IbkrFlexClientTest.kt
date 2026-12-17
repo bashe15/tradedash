@@ -81,6 +81,24 @@ class IbkrFlexClientTest {
         assertEquals(statementXml, client.fetchStatement(CREDS))
     }
 
+    @Test fun `a CSV statement fails at once and says to switch the query to XML`() = runTest {
+        val csv = "\"ClientAccountID\",\"Symbol\",\"Quantity\",\"TradePrice\"\n\"U1234567\",\"AAPL\",\"10\",\"190.5\"\n"
+        val (client, http) = client { endpoint, _ -> if (endpoint == "SendRequest") accepted() else csv }
+        val e = runCatching { client.fetchStatement(CREDS) }.exceptionOrNull() as IbkrFlexException
+        assertFalse(e.retryable)
+        assertTrue("set Format to XML" in e.message!!, e.message)
+        assertFalse("U1234567" in e.message!!, "statement data must not end up in the error")
+        assertEquals(listOf("SendRequest", "GetStatement"), http.calls.map { it.endpoint })
+    }
+
+    @Test fun `other non-XML bodies are retried`() = runTest {
+        var polls = 0
+        val (client, _) = client { endpoint, _ ->
+            if (endpoint == "SendRequest") accepted() else if (++polls == 1) "Service temporarily unavailable" else statementXml
+        }
+        assertEquals(statementXml, client.fetchStatement(CREDS))
+    }
+
     @Test fun `rate limiter enforces 1 per second and 10 per minute`() = runTest {
         val limiter = IbkrRateLimiter(nowMillis = { testScheduler.currentTime })
         val times = (1..12).map { async { limiter.withPermit { testScheduler.currentTime } } }.awaitAll().sorted()
