@@ -22,6 +22,10 @@ tags:
     description: Per-account broker credentials, stored encrypted (AES-256-GCM). The token is never returned.
   - name: Sync
     description: Import trades and cash movements from the broker into the database. Also runs daily on a schedule.
+  - name: Statistics
+    description: |
+      Read-only views computed from synced data: FIFO closed trades, open positions and portfolio metrics.
+      Money and quantities are decimal strings (e.g. "123.45") in the account's base currency, so no precision is lost.
 
 paths:
   /api/users:
@@ -298,6 +302,92 @@ paths:
               schema: { $ref: "#/components/schemas/SyncAllResult" }
         "400": { $ref: "#/components/responses/BadRequest" }
 
+  /api/trades:
+    get:
+      tags: [Statistics]
+      operationId: listTrades
+      summary: Closed (FIFO-matched) trades, most recent exit first
+      parameters:
+        - $ref: "#/components/parameters/AccountIdFilter"
+        - name: ticker
+          in: query
+          schema: { type: string, example: AAPL }
+        - name: from
+          in: query
+          description: First exit day (inclusive, UTC)
+          schema: { type: string, format: date }
+        - name: to
+          in: query
+          description: Last exit day (inclusive, UTC)
+          schema: { type: string, format: date }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 1000, default: 100 }
+        - name: offset
+          in: query
+          schema: { type: integer, minimum: 0, default: 0 }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/ClosedTrade" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/positions:
+    get:
+      tags: [Statistics]
+      operationId: listOpenPositions
+      summary: Open positions (remaining FIFO lots)
+      parameters:
+        - $ref: "#/components/parameters/AccountIdFilter"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/OpenPosition" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/dashboard:
+    get:
+      tags: [Statistics]
+      operationId: getDashboard
+      summary: Portfolio metrics, equity curve and daily/monthly P&L
+      parameters:
+        - $ref: "#/components/parameters/AccountIdFilter"
+        - name: from
+          in: query
+          description: First day (inclusive) in `zone`
+          schema: { type: string, format: date }
+        - name: to
+          in: query
+          description: Last day (inclusive) in `zone`
+          schema: { type: string, format: date }
+        - name: zone
+          in: query
+          description: IANA time zone used for daily and monthly buckets
+          schema: { type: string, default: UTC, example: Europe/Skopje }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Dashboard" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422":
+          description: No broker accounts registered, or the selected accounts use different base currencies
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+
 components:
   parameters:
     UserId:
@@ -311,6 +401,15 @@ components:
       required: true
       description: TradeDash broker account id (not the IBKR account number)
       schema: { type: string, format: uuid }
+    AccountIdFilter:
+      name: accountId
+      in: query
+      description: Limit to these accounts (repeat the parameter for several). Leave out for all accounts.
+      style: form
+      explode: true
+      schema:
+        type: array
+        items: { type: string, format: uuid }
 
   responses:
     BadRequest:
@@ -371,6 +470,7 @@ components:
         newPassword: { type: string, format: password, writeOnly: true, minLength: 8 }
     User:
       type: object
+      required: [id, username, firstName, lastName, createdAt, updatedAt]
       properties:
         id: { type: string, format: uuid }
         username: { type: string, example: jovan }
@@ -395,6 +495,7 @@ components:
           example: EUR
     BrokerAccount:
       type: object
+      required: [id, brokerType, alias, baseCurrency, createdAt]
       properties:
         id: { type: string, format: uuid }
         brokerType: { $ref: "#/components/schemas/BrokerType" }
@@ -421,6 +522,7 @@ components:
           description: Last day the token works, as shown by IBKR. Can't be in the past.
     Credentials:
       type: object
+      required: [accountId, tokenHint, queryId, tokenExpiresOn, expired, daysUntilExpiry, expiresSoon, updatedAt]
       properties:
         accountId: { type: string, format: uuid }
         tokenHint: { type: string, example: "****ABCD" }
@@ -444,6 +546,7 @@ components:
       enum: [RUNNING, SUCCEEDED, FAILED]
     SyncRun:
       type: object
+      required: [id, accountId, broker, status, recordsFetched, recordsInserted, errorMessage, startedAt, finishedAt]
       properties:
         id: { type: string, format: uuid }
         accountId: { type: string, format: uuid }
@@ -459,12 +562,14 @@ components:
       enum: [BROKER_NOT_SUPPORTED, NO_CREDENTIALS, TOKEN_EXPIRED, CREDENTIALS_UNREADABLE, ALREADY_RUNNING]
     SkippedSync:
       type: object
+      required: [accountId, reason, message]
       properties:
         accountId: { type: string, format: uuid }
         reason: { $ref: "#/components/schemas/SkipReason" }
         message: { type: string }
     SyncAllResult:
       type: object
+      required: [runs, skipped]
       properties:
         runs:
           type: array
@@ -472,3 +577,121 @@ components:
         skipped:
           type: array
           items: { $ref: "#/components/schemas/SkippedSync" }
+
+    Decimal:
+      type: string
+      description: Decimal number as a string, e.g. "-12.5"
+      example: "123.45"
+    PositionDirection:
+      type: string
+      enum: [LONG, SHORT]
+    TradeOutcome:
+      type: string
+      enum: [WIN, LOSS, BREAKEVEN]
+    ClosedTrade:
+      type: object
+      required: [id, accountId, broker, ticker, direction, quantity, entryTime, exitTime, holdingSeconds, avgEntryPrice, avgExitPrice, fees, realizedPnl, outcome, currency]
+      properties:
+        id: { type: string, description: The closing execution's broker id }
+        accountId: { type: string, format: uuid }
+        broker: { $ref: "#/components/schemas/BrokerType" }
+        ticker: { type: string, example: AAPL }
+        direction: { $ref: "#/components/schemas/PositionDirection" }
+        quantity: { $ref: "#/components/schemas/Decimal" }
+        entryTime: { type: string, format: date-time }
+        exitTime: { type: string, format: date-time }
+        holdingSeconds: { type: integer, format: int64 }
+        avgEntryPrice: { $ref: "#/components/schemas/Decimal" }
+        avgExitPrice: { $ref: "#/components/schemas/Decimal" }
+        fees: { $ref: "#/components/schemas/Decimal" }
+        realizedPnl: { $ref: "#/components/schemas/Decimal" }
+        outcome: { $ref: "#/components/schemas/TradeOutcome" }
+        currency: { type: string, example: EUR }
+    OpenPosition:
+      type: object
+      required: [accountId, broker, ticker, direction, quantity, avgEntryPrice, costBasis, multiplier, openedAt, openLots, currency]
+      properties:
+        accountId: { type: string, format: uuid }
+        broker: { $ref: "#/components/schemas/BrokerType" }
+        ticker: { type: string }
+        direction: { $ref: "#/components/schemas/PositionDirection" }
+        quantity: { $ref: "#/components/schemas/Decimal" }
+        avgEntryPrice: { $ref: "#/components/schemas/Decimal" }
+        costBasis: { $ref: "#/components/schemas/Decimal" }
+        multiplier: { $ref: "#/components/schemas/Decimal" }
+        openedAt: { type: string, format: date-time }
+        openLots: { type: integer }
+        currency: { type: string }
+    TradeStats:
+      type: object
+      required: [totalTrades, winningTrades, losingTrades, breakevenTrades, winRate, grossProfit, grossLoss, netRealizedPnl, profitFactor, expectancy, averageWin, averageLoss, largestWin, largestLoss, totalFees, averageHoldingSeconds]
+      properties:
+        totalTrades: { type: integer }
+        winningTrades: { type: integer }
+        losingTrades: { type: integer }
+        breakevenTrades: { type: integer }
+        winRate: { type: string, nullable: true, description: "Fraction, 0.55 = 55%" }
+        grossProfit: { $ref: "#/components/schemas/Decimal" }
+        grossLoss: { type: string, description: Positive sum of losing trades }
+        netRealizedPnl: { $ref: "#/components/schemas/Decimal" }
+        profitFactor: { type: string, nullable: true, description: Null when there are no losses }
+        expectancy: { type: string, nullable: true, description: Average P&L per trade }
+        averageWin: { type: string, nullable: true }
+        averageLoss: { type: string, nullable: true, description: Negative number }
+        largestWin: { type: string, nullable: true }
+        largestLoss: { type: string, nullable: true }
+        totalFees: { $ref: "#/components/schemas/Decimal" }
+        averageHoldingSeconds: { type: integer, format: int64, nullable: true }
+    CashFlows:
+      type: object
+      required: [dividends, withholdingTax, interest, fees, deposits, withdrawals, netIncome, netContributions]
+      properties:
+        dividends: { $ref: "#/components/schemas/Decimal" }
+        withholdingTax: { $ref: "#/components/schemas/Decimal" }
+        interest: { $ref: "#/components/schemas/Decimal" }
+        fees: { $ref: "#/components/schemas/Decimal" }
+        deposits: { $ref: "#/components/schemas/Decimal" }
+        withdrawals: { $ref: "#/components/schemas/Decimal" }
+        netIncome: { type: string, description: Dividends + withholding tax + interest + fees }
+        netContributions: { type: string, description: Deposits + withdrawals }
+    Drawdown:
+      type: object
+      required: [maxDrawdown, maxDrawdownPct, peakDate, troughDate]
+      properties:
+        maxDrawdown: { type: string, description: Largest peak-to-trough fall of cumulative P&L (positive) }
+        maxDrawdownPct: { type: string, nullable: true, description: Fraction of equity at the peak }
+        peakDate: { type: string, format: date, nullable: true }
+        troughDate: { type: string, format: date, nullable: true }
+    EquityPoint:
+      type: object
+      required: [date, dailyPnl, cumulativePnl, netContributions, equity]
+      properties:
+        date: { type: string, format: date }
+        dailyPnl: { $ref: "#/components/schemas/Decimal" }
+        cumulativePnl: { $ref: "#/components/schemas/Decimal" }
+        netContributions: { $ref: "#/components/schemas/Decimal" }
+        equity: { $ref: "#/components/schemas/Decimal" }
+    PeriodPnl:
+      type: object
+      required: [period, pnl]
+      properties:
+        period: { type: string, description: 'A day ("2026-12-15") or a month ("2026-12")' }
+        pnl: { $ref: "#/components/schemas/Decimal" }
+    Dashboard:
+      type: object
+      required: [currency, totalPnl, trades, cashFlows, drawdown, equityCurve, dailyPnl, monthlyPnl]
+      properties:
+        currency: { type: string, example: EUR }
+        totalPnl: { type: string, description: Realized trade P&L plus dividends, taxes, interest and fees }
+        trades: { $ref: "#/components/schemas/TradeStats" }
+        cashFlows: { $ref: "#/components/schemas/CashFlows" }
+        drawdown: { $ref: "#/components/schemas/Drawdown" }
+        equityCurve:
+          type: array
+          items: { $ref: "#/components/schemas/EquityPoint" }
+        dailyPnl:
+          type: array
+          items: { $ref: "#/components/schemas/PeriodPnl" }
+        monthlyPnl:
+          type: array
+          items: { $ref: "#/components/schemas/PeriodPnl" }

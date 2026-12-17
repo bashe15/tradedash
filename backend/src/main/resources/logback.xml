@@ -10,4 +10,7 @@
     <logger name="io.netty" level="WARN"/>
     <logger name="io.r2dbc" level="WARN"/>
     <logger name="Exposed" level="WARN"/>
+    <!-- Set to DEBUG to follow each scheduler cycle / every IBKR request and retry -->
+    <logger name="com.tradedash.infrastructure.adapter.inbound.scheduler" level="${LOG_LEVEL_SCHEDULER:-INFO}"/>
+    <logger name="com.tradedash.infrastructure.adapter.outbound.ibkr" level="${LOG_LEVEL_IBKR:-INFO}"/>
 </configuration>
