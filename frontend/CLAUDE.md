@@ -80,3 +80,16 @@ Containerization is a **first-class, critical requirement**. The frontend **must
 1. Build shared core first: `pnpm --filter @tradedash/core build`.
 2. Verify web typecheck and production build: `pnpm --filter web typecheck && pnpm --filter web build`.
 3. **Verify Docker Build**: Run `docker build -t tradedash-frontend .` inside `frontend/` to confirm the multi-stage frontend container builds cleanly with zero errors before finishing any feature or milestone.
+---
+
+## Current state (first slice)
+
+- `packages/core` (`@tradedash/core`) is consumed as TypeScript source (no build output); `build`/`typecheck` run `tsc --noEmit`.
+  API types live in `src/api/schema.d.ts`, generated with `pnpm gen:api` from `../backend/openapi.yaml`. Commit the regenerated file
+  whenever the spec changes (the Docker build context is `frontend/` only, so it can't read the backend spec).
+- Backend decimals (money, quantities) are strings; convert with `toNumber` only for display/charts.
+- `apps/web` is organised by feature: `src/features/{dashboard,trades,accounts,sync}`, shared UI in `src/shared` (shadcn-style
+  primitives in `shared/ui`, hand-written because the shadcn CLI needs network access).
+- Filters (account, from, to) live in the URL via `shared/hooks/useStatsFilter`.
+- `apps/mobile` (Expo) is not created yet.
+- Dev: `pnpm install && pnpm dev` (Vite on :5173, proxies `/api` to `localhost:8080`; override with `VITE_API_PROXY`).

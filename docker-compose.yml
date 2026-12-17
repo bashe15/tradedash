@@ -48,10 +48,21 @@ services:
       T212_API_KEY: ${T212_API_KEY:-}
       T212_API_SECRET: ${T212_API_SECRET:-}
     ports:
-      - "8080:8080"   # exposed directly until the frontend/nginx proxy exists
+      - "8080:8080"   # direct API access for Swagger/Postman; the browser goes through the frontend's /api proxy
     networks: [tradedash-net]
 
-  # frontend: added later (nginx + React SPA, proxies /api -> backend:8080)
+  frontend:
+    build:
+      context: ./frontend
+    image: tradedash-frontend
+    container_name: tradedash-frontend
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "${FRONTEND_PORT:-3000}:80"   # nginx: React SPA + /api -> backend:8080
+    networks: [tradedash-net]
 
 volumes:
   pgdata:

@@ -172,11 +172,12 @@ If you want fast iteration with hot-reload while keeping PostgreSQL in Docker:
    ```bash
    docker compose up -d postgres
    ```
-2. **Run the Backend locally**:
+2. **Run the Backend locally** (stop the backend container first: `docker compose stop backend`, so port 8080 is free and its scheduler doesn't run too):
    ```bash
    cd backend
-   ./gradlew bootRun
+   ./gradlew run      # reads ../.env itself and connects to the Docker postgres on localhost
    ```
+   **Debugging the sync scheduler in IntelliJ:** pick the shared run configuration **Backend (debug scheduler)** (from `.run/`) and press Debug. It fires every 5 minutes instead of 06:00 UTC and logs each cycle and every IBKR request at DEBUG. The `broker-sync-scheduler` coroutine appears in the Debug window's **Coroutines** tab; good breakpoints are the `delay(...)` in `BrokerSyncScheduler.runForever()`, `runOnce()` and `SyncAllAccountsService.syncAll()`. Each scheduled run makes real IBKR requests (imports are idempotent). Without IntelliJ: `SYNC_SCHEDULE_CRON="0 */5 * * * *" LOG_LEVEL_SCHEDULER=DEBUG ./gradlew run`.
 3. **Generate OpenAPI TypeScript Client & Run Frontend Dev Server**:
    ```bash
    cd frontend

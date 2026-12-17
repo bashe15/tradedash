@@ -3,8 +3,8 @@
 Personal trading analytics: imports broker activity (IBKR Flex today, Trading 212 planned) into PostgreSQL, matches trades FIFO, and serves stats over a REST API.
 
 - `backend/`: Kotlin 2.3, JVM 21, **Ktor 3 + Koin + Exposed (R2DBC) + Flyway**. Read `backend/Claude.md` for architecture rules.
-- `frontend/`: not built yet; `frontend/CLAUDE.md` describes the plan.
-- `docker-compose.yml`: `postgres` + `backend` (port 8080). Settings come from the root `.env` (template: `.env.example`).
+- `frontend/`: React + Vite SPA in a pnpm/Turborepo workspace (`packages/core` shared API client and hooks, `apps/web` UI). Read `frontend/CLAUDE.md`.
+- `docker-compose.yml`: `postgres` + `backend` (port 8080) + `frontend` (nginx on port 3000, proxies `/api` to the backend). Settings come from the root `.env` (template: `.env.example`).
 - API contract: `backend/openapi.yaml` (served at `/swagger-ui`) and `postman/TradeDash.postman_collection.json`.
 
 ## Layout (hexagonal, dependencies point inward)
@@ -30,7 +30,7 @@ docker run --rm -e JAVA_TOOL_OPTIONS=-XX:UseSVE=0 -v "$PWD":/workspace -v traded
 docker build -t tradedash-backend backend/
 ```
 
-Local JDK alternative: `cd backend && ./gradlew test` / `./gradlew run` (not `bootRun`, there is no Spring any more).
+Local JDK alternative: `cd backend && ./gradlew test` / `./gradlew run` (not `bootRun`, there is no Spring any more; it loads the root `.env` and targets the Docker postgres on localhost). IntelliJ: `.run/Backend (debug scheduler)` for debugging the sync scheduler coroutine.
 
 ## Rules
 

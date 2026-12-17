@@ -1,0 +1,29 @@
+{
+  "name": "@tradedash/core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Platform-agnostic API client, React Query hooks, chart transformers and formatters (web + React Native).",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json",
+    "gen:api": "openapi-typescript ../../../backend/openapi.yaml -o src/api/schema.d.ts"
+  },
+  "peerDependencies": {
+    "@tanstack/react-query": "^5.0.0",
+    "react": ">=18"
+  },
+  "dependencies": {
+    "openapi-fetch": "^0.17.0"
+  },
+  "devDependencies": {
+    "@tanstack/react-query": "^5.108.7",
+    "@types/react": "^19.3.4",
+    "openapi-typescript": "^7.13.0",
+    "react": "^19.3.1",
+    "typescript": "~5.9.3"
+  }
+}
