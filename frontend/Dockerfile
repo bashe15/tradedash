@@ -1,7 +1,8 @@
 # syntax=docker/dockerfile:1
 
 # ---------- Stage 1: build ----------
-FROM node:22-alpine AS builder
+# Build on the runner's own CPU: the static bundle is the same for every target platform
+FROM --platform=$BUILDPLATFORM node:22-alpine AS builder
 WORKDIR /app
 ENV TURBO_TELEMETRY_DISABLED=1 \
     COREPACK_ENABLE_DOWNLOAD_PROMPT=0
