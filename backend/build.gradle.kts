@@ -70,3 +70,25 @@ tasks.withType<Test> { useJUnitPlatform() }
 
 // Serve the hand-written OpenAPI spec (backend/openapi.yaml) at /swagger-ui
 tasks.processResources { from("openapi.yaml") }
+
+// `gradle run` (or the "Backend (debug)" IntelliJ run configuration): runs the backend on this machine
+// against the Docker postgres on localhost. Settings come from the root .env; variables already set
+// in the environment (e.g. by the run configuration) win. Values are never printed.
+tasks.named<JavaExec>("run") {
+    val envFile = rootProject.file("../.env")
+    if (envFile.isFile) {
+        envFile.readLines()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() && !it.startsWith("#") && "=" in it }
+            .forEach { line ->
+                val key = line.substringBefore("=").trim()
+                val value = line.substringAfter("=").trim().removeSurrounding("\"").removeSurrounding("'")
+                if (System.getenv(key) == null) environment(key, value)
+            }
+    }
+    val db = (environment["POSTGRES_DB"] as String?) ?: "tradedash"
+    if (System.getenv("DATABASE_R2DBC_URL") == null) environment("DATABASE_R2DBC_URL", "r2dbc:postgresql://localhost:5432/$db")
+    if (System.getenv("DATABASE_JDBC_URL") == null) environment("DATABASE_JDBC_URL", "jdbc:postgresql://localhost:5432/$db")
+    // Coroutine names in thread names (e.g. "@broker-sync-scheduler#2"); UseSVE=0 avoids a JVM crash on Apple M4.
+    jvmArgs("-Dkotlinx.coroutines.debug", "-XX:UseSVE=0")
+}
