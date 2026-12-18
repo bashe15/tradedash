@@ -62,6 +62,9 @@ Then open http://localhost:3000 and click through Dashboard, Trades and Accounts
 
 ## 6. Merge (confirm first)
 
+Write commit messages and PR descriptions without any Claude attribution (no "Generated with Claude Code", `Co-Authored-By: Claude` or `Claude-Session:` lines); see Rules in `CLAUDE.md`.
+
+
 Open a pull request into `main` so CI runs and the history keeps a review record; merge only when all three CI jobs are green. Merging pushes to `main`, which runs CD and publishes `:main` / `:latest` images.
 
 ## 7. Version and tag (confirm first)

@@ -50,6 +50,7 @@ Local JDK alternative: `cd backend && ./gradlew test` / `./gradlew run` (not `bo
 - Any REST change updates `backend/openapi.yaml`, the Postman collection **and** the regenerated `frontend/packages/core/src/api/schema.d.ts` (`pnpm gen:api`) in the same commit. Never hand-write backend types in the frontend.
 - Never put secrets in `VITE_*` variables or frontend code: they end up in the public bundle.
 - Never edit an applied migration; add a new `V<n+1>__*.sql`.
+- Commit messages, pull requests and GitHub comments carry no Claude attribution: no "Generated with Claude Code" line, no `Co-Authored-By: Claude` trailer, no `Claude-Session:` link, no robot emoji.
 - Imports must be idempotent: `(broker, external_execution_id)` / `(broker, external_tx_id)` are unique.
 
 ## Skills
