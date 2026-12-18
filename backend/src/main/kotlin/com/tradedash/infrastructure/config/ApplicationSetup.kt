@@ -10,6 +10,9 @@ import com.tradedash.infrastructure.adapter.inbound.rest.problems
 import com.tradedash.infrastructure.adapter.inbound.rest.routes.syncRoutes
 import com.tradedash.infrastructure.adapter.inbound.rest.routes.userRoutes
 import com.tradedash.infrastructure.adapter.inbound.scheduler.BrokerSyncScheduler
+import com.tradedash.infrastructure.logging.CORRELATION_ID_HEADER
+import com.tradedash.infrastructure.logging.CORRELATION_ID_MDC_KEY
+import com.tradedash.infrastructure.logging.installCorrelationId
 import kotlinx.coroutines.flow.firstOrNull
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
@@ -19,6 +22,7 @@ import io.ktor.server.application.ApplicationStarted
 import io.ktor.server.application.ApplicationStopping
 import io.ktor.server.application.install
 import io.ktor.server.plugins.calllogging.CallLogging
+import io.ktor.server.plugins.callid.callIdMdc
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.server.plugins.cors.routing.CORS
 import io.ktor.server.plugins.statuspages.StatusPages
@@ -48,8 +52,11 @@ fun Application.configureApplication(config: AppConfig, brokers: List<Module> = 
 
     install(ContentNegotiation) { json(ApiJson) }
     install(StatusPages) { problems() }
+    installCorrelationId()
     install(CallLogging) {
         level = Level.INFO
+        // Every log line written while handling the call carries its correlation ID, not only the access log line.
+        callIdMdc(CORRELATION_ID_MDC_KEY)
         filter { it.request.path().startsWith("/api") }
     }
     if (config.corsAllowedOrigins.isNotEmpty()) {
@@ -60,6 +67,8 @@ fun Application.configureApplication(config: AppConfig, brokers: List<Module> = 
             }
             listOf(HttpMethod.Put, HttpMethod.Delete).forEach(::allowMethod)
             allowHeader(HttpHeaders.ContentType)
+            allowHeader(CORRELATION_ID_HEADER)
+            exposeHeader(CORRELATION_ID_HEADER)
         }
     }
 

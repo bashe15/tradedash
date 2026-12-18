@@ -19,6 +19,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import org.slf4j.LoggerFactory
+import com.tradedash.infrastructure.logging.withNewCorrelationId
 import com.cronutils.model.time.ExecutionTime
 import java.time.Clock
 import java.time.Duration
@@ -84,7 +85,8 @@ class BrokerSyncScheduler(
     fun nextRunAfter(instant: Instant): Instant =
         cron.nextExecution(instant.atZone(zone)).orElseThrow { IllegalStateException("Cron '${props.cron}' never fires") }.toInstant()
 
-    suspend fun runOnce(): SyncAllResult {
+    /** Each run gets its own correlation ID ("sync-<uuid>"), so its log lines can be told apart from API calls. */
+    suspend fun runOnce(): SyncAllResult = withNewCorrelationId("sync") {
         val now = clock.instant()
         val range = DateRange(now.minus(Duration.ofDays(props.lookbackDays)), now)
         log.info("Scheduled broker sync started for {} .. {}", range.from, range.toExclusive)
@@ -100,7 +102,7 @@ class BrokerSyncScheduler(
         result.skipped
             .filter { it.reason != SkipReason.BROKER_NOT_SUPPORTED }
             .forEach { log.warn("Sync of account {} skipped ({}): {}", it.accountId, it.reason, it.message) }
-        return result
+        result
     }
 
     private companion object {
