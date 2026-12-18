@@ -53,6 +53,13 @@ Local JDK alternative: `cd backend && ./gradlew test` / `./gradlew run` (not `bo
 - Commit messages, pull requests and GitHub comments carry no Claude attribution: no "Generated with Claude Code" line, no `Co-Authored-By: Claude` trailer, no `Claude-Session:` link, no robot emoji.
 - Imports must be idempotent: `(broker, external_execution_id)` / `(broker, external_tx_id)` are unique.
 
+## Subagents (`.claude/agents/`)
+
+- `backend-dev`: works only in `backend/` and `postman/`.
+- `frontend-dev`: works only in `frontend/`.
+
+For a feature that touches both sides (e.g. adding Trading 212), the lead session first writes and commits the contract in `backend/openapi.yaml`, then runs both agents in parallel against it. Neither agent changes the contract; a needed change goes back to the lead. The lead then runs the full stack (`run-locally`), `security-review`, and opens one PR.
+
 ## Skills
 
 `.claude/skills/`: `run-locally`, `add-endpoint`, `database-change`, `ibkr-sync`, `add-broker`, `release`, `security-review`.
