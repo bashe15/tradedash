@@ -49,7 +49,7 @@ class SyncApiIntegrationTest : PostgresTestBase() {
 
         override suspend fun fetchReport(account: BrokerAccount, credentials: BrokerCredentials, range: DateRange?): BrokerReport {
             ranges += range
-            tokens += credentials.token.value
+            tokens += credentials.secret("token").value
             started?.complete(Unit)
             gate?.await()
             return BrokerReport(
@@ -80,11 +80,14 @@ class SyncApiIntegrationTest : PostgresTestBase() {
     }
 
     private suspend fun ApiClient.putCredentials(id: Any, token: String = TOKEN, expiresOn: String = "2099-12-31", queryId: String? = "987654") =
-        put("/api/accounts/$id/credentials", """{"token":"$token","queryId":${queryId?.let { "\"$it\"" }},"tokenExpiresOn":"$expiresOn"}""")
+        put(
+            "/api/accounts/$id/credentials",
+            """{"secrets":{"token":"$token"},"settings":{${queryId?.let { "\"queryId\":\"$it\"" } ?: ""}},"expiresOn":"$expiresOn"}""",
+        )
 
     private fun storedTokenBytes(id: String): ByteArray = sql {
         BrokerCredentialsTable.selectAll().where { BrokerCredentialsTable.accountId eq UUID.fromString(id) }
-            .single()[BrokerCredentialsTable.tokenCiphertext]
+            .single()[BrokerCredentialsTable.secretsCiphertext]
     }
 
     private fun count(table: org.jetbrains.exposed.v1.core.Table, accountId: String): Long = sql {
@@ -237,11 +240,13 @@ class SyncApiIntegrationTest : PostgresTestBase() {
         val saved = putCredentials(id).expect(200)
         assertTrue(TOKEN !in saved.body, saved.body)
         val status = get("/api/accounts/$id/credentials").expect(200)
-        assertEquals("****" + TOKEN.takeLast(4), status.str("tokenHint"))
-        assertEquals("987654", status.str("queryId"))
-        assertEquals("2099-12-31", status.str("tokenExpiresOn"))
+        assertEquals("IBKR", status.str("brokerType"))
+        assertEquals("****" + TOKEN.takeLast(4), status.str("secretHints.token"))
+        assertEquals("987654", status.str("settings.queryId"))
+        assertEquals("2099-12-31", status.str("expiresOn"))
         assertEquals(false, status.bool("expired"))
         assertEquals(null, status.at("token"))
+        assertEquals(null, status.at("secrets"))
         assertEquals(null, status.at("externalAccountId"))
 
         val stored = storedTokenBytes(id)
@@ -267,17 +272,70 @@ class SyncApiIntegrationTest : PostgresTestBase() {
         putCredentials(id, expiresOn = "2020-01-01").expect(400)
         putCredentials(id, token = " ").expect(400)
         putCredentials(UUID.randomUUID()).expect(404)
+        // Fields that aren't in the broker's profile, or are sent in the wrong group, are rejected.
+        put("/api/accounts/$id/credentials", """{"secrets":{"token":"$TOKEN","pin":"1234"},"settings":{"queryId":"1"},"expiresOn":"2099-12-31"}""").expect(400)
+        put("/api/accounts/$id/credentials", """{"secrets":{"token":"$TOKEN","queryId":"1"},"expiresOn":"2099-12-31"}""").expect(400)
+        put("/api/accounts/$id/credentials", """{"secrets":{"token":"$TOKEN"},"settings":{"queryId":"1"}}""").expect(400) // IBKR needs an expiry
 
         putCredentials(id).expect(200)
         sql {
             BrokerCredentialsTable.update({ BrokerCredentialsTable.accountId eq UUID.fromString(id) }) {
-                it[tokenExpiresOn] = LocalDate.of(2020, 1, 1)
+                it[expiresOn] = LocalDate.of(2020, 1, 1)
             }
         }
         assertEquals(true, get("/api/accounts/$id/credentials").bool("expired"))
         assertTrue("expired on 2020-01-01" in post("/api/accounts/$id/sync").expect(422).str("detail")!!)
         assertEquals("TOKEN_EXPIRED", post("/api/sync").expect(200).str("skipped[0].reason"))
         assertEquals(emptyList<String>(), ibkr.tokens.toList())
+    }
+
+    @Test fun `brokers list their credential fields`() = api {
+        val brokers = get("/api/brokers").expect(200)
+        assertEquals("IBKR", brokers.str("[0].type"))
+        assertEquals(true, brokers.bool("[0].syncSupported"))
+        assertEquals(true, brokers.bool("[0].expiryRequired"))
+        assertEquals("token", brokers.str("[0].credentialFields[0].key"))
+        assertEquals(true, brokers.bool("[0].credentialFields[0].secret"))
+        assertEquals("queryId", brokers.str("[0].credentialFields[1].key"))
+        assertEquals(false, brokers.bool("[0].credentialFields[1].secret"))
+        assertEquals("TRADING_212", brokers.str("[1].type"))
+        assertEquals(false, brokers.bool("[1].syncSupported"), "no Trading 212 adapter in this test")
+        assertEquals(false, brokers.bool("[1].expiryRequired"))
+    }
+
+    @Test fun `Trading 212 credentials take an API key and secret and need no expiry`() = api {
+        val id = register("TRADING_212", alias = "T212").expect(201).str("id")!!
+        put("/api/accounts/$id/credentials", """{"secrets":{"apiKey":"T212-KEY-000000000001"}}""").expect(400) // secret missing
+        val saved = put(
+            "/api/accounts/$id/credentials",
+            """{"secrets":{"apiKey":"T212-KEY-000000000001","apiSecret":"T212-SECRET-0000000002"}}""",
+        ).expect(200)
+        assertTrue("T212-SECRET" !in saved.body && "T212-KEY" !in saved.body, saved.body)
+        val status = get("/api/accounts/$id/credentials").expect(200)
+        assertEquals("****0001", status.str("secretHints.apiKey"))
+        assertEquals("****0002", status.str("secretHints.apiSecret"))
+        assertEquals(null, status.str("expiresOn"))
+        assertEquals(null, status.str("daysUntilExpiry"))
+        assertEquals(false, status.bool("expired"))
+        assertEquals(false, status.bool("expiresSoon"))
+        val stored = String(storedTokenBytes(id), Charsets.ISO_8859_1)
+        assertTrue("T212-KEY" !in stored && "T212-SECRET" !in stored, "secrets must not be in the database in plain text")
+        // Without an adapter the account is reported, not synced.
+        assertEquals("BROKER_NOT_SUPPORTED", post("/api/sync").expect(200).str("skipped[0].reason"))
+    }
+
+    @Test fun `a token saved before V6 (bare ciphertext) is still read as the IBKR token`() = api {
+        val id = registerId(withCredentials = false)
+        putCredentials(id).expect(200)
+        val cipher = com.tradedash.infrastructure.security.SecretCipher(PostgresTestBase.TEST_CREDENTIALS_KEY)
+        sql {
+            BrokerCredentialsTable.update({ BrokerCredentialsTable.accountId eq UUID.fromString(id) }) {
+                it[secretsCiphertext] = cipher.encrypt("LEGACY-FLEX-TOKEN-0000-9999", "broker_credentials:$id".toByteArray())
+            }
+        }
+        assertEquals("****9999", get("/api/accounts/$id/credentials").expect(200).str("secretHints.token"))
+        post("/api/accounts/$id/sync").expect(200)
+        assertEquals("LEGACY-FLEX-TOKEN-0000-9999", ibkr.tokens.last())
     }
 
     companion object {

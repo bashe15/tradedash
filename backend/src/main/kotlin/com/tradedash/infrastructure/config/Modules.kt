@@ -5,6 +5,7 @@ import com.tradedash.application.port.inbound.GetDashboardMetricsUseCase
 import com.tradedash.application.port.inbound.GetOpenPositionsUseCase
 import com.tradedash.application.port.inbound.GetSyncRunsUseCase
 import com.tradedash.application.port.inbound.GetTradesUseCase
+import com.tradedash.application.port.inbound.ListBrokersUseCase
 import com.tradedash.application.port.inbound.ManageBrokerCredentialsUseCase
 import com.tradedash.application.port.inbound.ManageUsersUseCase
 import com.tradedash.application.port.inbound.RebuildClosedTradesUseCase
@@ -22,6 +23,7 @@ import com.tradedash.application.port.outbound.PasswordHasherPort
 import com.tradedash.application.port.outbound.SyncRunRepositoryPort
 import com.tradedash.application.port.outbound.UserRepositoryPort
 import com.tradedash.application.usecase.BrokerAccountQueryService
+import com.tradedash.application.usecase.BrokerCatalogService
 import com.tradedash.application.usecase.BrokerCredentialsService
 import com.tradedash.application.usecase.GetDashboardMetricsService
 import com.tradedash.application.usecase.GetOpenPositionsService
@@ -122,6 +124,7 @@ val applicationModule = module {
         SyncBrokerService(get(), getAll<BrokerReportPort>(), get(), get(), get(), get(), get(), get(), get())
     }
     singleOf(::SyncAllAccountsService) { bind<SyncAllAccountsUseCase>() }
+    singleOf(::BrokerCatalogService) { bind<ListBrokersUseCase>() }
     singleOf(::GetDashboardMetricsService) { bind<GetDashboardMetricsUseCase>() }
     singleOf(::GetTradesService) { bind<GetTradesUseCase>() }
     singleOf(::GetOpenPositionsService) { bind<GetOpenPositionsUseCase>() }

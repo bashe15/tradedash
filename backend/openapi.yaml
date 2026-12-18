@@ -9,17 +9,22 @@ info:
     - Errors use RFC 9457 problem details (`application/problem+json`), see `Problem`.
     - Secrets are write-only: passwords and broker tokens are accepted but never returned.
 
-    Typical first run: create a user, register a broker account, save its credentials, then `POST /api/sync`.
+    Typical first run: list the brokers and their credential fields (`GET /api/brokers`), register a broker account,
+    save its credentials, then `POST /api/sync`.
 servers:
   - url: http://localhost:8080
     description: Local Docker stack
 tags:
   - name: Users
     description: People who use TradeDash. Passwords are stored as BCrypt hashes.
+  - name: Brokers
+    description: The brokers TradeDash knows and the credential fields each needs.
   - name: Broker accounts
     description: Broker accounts whose activity is imported.
   - name: Broker credentials
-    description: Per-account broker credentials, stored encrypted (AES-256-GCM). The token is never returned.
+    description: |
+      Per-account broker credentials. The fields depend on the broker (see `GET /api/brokers`): secret fields are
+      stored encrypted (AES-256-GCM) and never returned, only a masked hint; the other fields are plain settings.
   - name: Sync
     description: Import trades and cash movements from the broker into the database. Also runs daily on a schedule.
   - name: Statistics
@@ -125,6 +130,21 @@ paths:
               schema: { $ref: "#/components/schemas/Problem" }
         "404": { $ref: "#/components/responses/NotFound" }
 
+  /api/brokers:
+    get:
+      tags: [Brokers]
+      operationId: listBrokers
+      summary: List the supported brokers and the credential fields each needs
+      description: Build account and credential forms from this list instead of hard-coding brokers.
+      responses:
+        "200":
+          description: Every broker type, in the order of BrokerType
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Broker" }
+
   /api/accounts:
     post:
       tags: [Broker accounts]
@@ -178,16 +198,26 @@ paths:
       tags: [Broker credentials]
       operationId: saveCredentials
       summary: Save or replace the account's broker credentials
-      description: The token is encrypted before it is stored and is never returned.
+      description: |
+        Send the fields listed for the account's broker in `GET /api/brokers`: secret fields in `secrets`, the others
+        in `settings`. Unknown fields, a missing required field or a missing `expiresOn` (for brokers whose credentials
+        expire) are a 400. Secrets are encrypted before they are stored and are never returned.
       requestBody:
         required: true
         content:
           application/json:
             schema: { $ref: "#/components/schemas/SaveCredentialsRequest" }
-            example:
-              token: "<your IBKR Flex token>"
-              queryId: "123456"
-              tokenExpiresOn: "2027-12-15"
+            examples:
+              ibkr:
+                summary: Interactive Brokers (Flex Web Service)
+                value:
+                  secrets: { token: "<your IBKR Flex token>" }
+                  settings: { queryId: "123456" }
+                  expiresOn: "2027-12-15"
+              trading212:
+                summary: Trading 212
+                value:
+                  secrets: { apiKey: "<your Trading 212 API key>", apiSecret: "<your Trading 212 API secret>" }
       responses:
         "200":
           description: Saved
@@ -199,7 +229,7 @@ paths:
     get:
       tags: [Broker credentials]
       operationId: getCredentials
-      summary: Show the stored credentials (token masked) and their expiry
+      summary: Show the stored credentials (secrets masked) and their expiry
       responses:
         "200":
           description: OK
@@ -482,7 +512,35 @@ components:
     BrokerType:
       type: string
       enum: [IBKR, TRADING_212]
-      description: TRADING_212 can be registered but has no sync adapter yet.
+      description: Brokers TradeDash knows. Whether one can be synced yet is `Broker.syncSupported`.
+    CredentialField:
+      type: object
+      required: [key, label, secret, required, maxLength, help]
+      properties:
+        key: { type: string, example: token, description: Key in SaveCredentialsRequest.secrets or .settings }
+        label: { type: string, example: Flex Web Service token }
+        secret:
+          type: boolean
+          description: Secret fields go in `secrets` and are never returned; the others go in `settings`
+        required: { type: boolean }
+        maxLength: { type: integer }
+        help: { type: string, nullable: true, description: Where to find the value }
+    Broker:
+      type: object
+      required: [type, displayName, syncSupported, expiryRequired, expiryHelp, credentialFields]
+      properties:
+        type: { $ref: "#/components/schemas/BrokerType" }
+        displayName: { type: string, example: Interactive Brokers }
+        syncSupported:
+          type: boolean
+          description: False until a sync adapter for the broker exists; accounts can still be registered
+        expiryRequired:
+          type: boolean
+          description: True when the credentials have a last day (IBKR Flex tokens); then `expiresOn` is required
+        expiryHelp: { type: string, nullable: true }
+        credentialFields:
+          type: array
+          items: { $ref: "#/components/schemas/CredentialField" }
     RegisterBrokerAccountRequest:
       type: object
       required: [brokerType, alias, baseCurrency]
@@ -505,31 +563,44 @@ components:
 
     SaveCredentialsRequest:
       type: object
-      required: [token, tokenExpiresOn]
+      description: Field keys come from the broker's `credentialFields` in `GET /api/brokers`.
       properties:
-        token:
-          type: string
-          format: password
+        secrets:
+          type: object
           writeOnly: true
-          description: IBKR Flex Web Service token. Never returned.
-        queryId:
-          type: string
-          maxLength: 64
-          description: IBKR Activity Flex Query ID (required for IBKR). The query must cover exactly one IBKR account.
-        tokenExpiresOn:
+          additionalProperties: { type: string }
+          description: Secret fields, e.g. IBKR `{"token"}`, Trading 212 `{"apiKey", "apiSecret"}`. Never returned.
+        settings:
+          type: object
+          additionalProperties: { type: string }
+          description: Non-secret fields, e.g. IBKR `{"queryId"}`
+        expiresOn:
           type: string
           format: date
-          description: Last day the token works, as shown by IBKR. Can't be in the past.
+          nullable: true
+          description: Last day the credentials work. Required when the broker's `expiryRequired` is true; can't be in the past.
     Credentials:
       type: object
-      required: [accountId, tokenHint, queryId, tokenExpiresOn, expired, daysUntilExpiry, expiresSoon, updatedAt]
+      required: [accountId, brokerType, secretHints, settings, expiresOn, expired, daysUntilExpiry, expiresSoon, updatedAt]
       properties:
         accountId: { type: string, format: uuid }
-        tokenHint: { type: string, example: "****ABCD" }
-        queryId: { type: string, nullable: true }
-        tokenExpiresOn: { type: string, format: date }
+        brokerType: { $ref: "#/components/schemas/BrokerType" }
+        secretHints:
+          type: object
+          additionalProperties: { type: string }
+          description: Masked hint per stored secret
+          example: { token: "****ABCD" }
+        settings:
+          type: object
+          additionalProperties: { type: string }
+          example: { queryId: "123456" }
+        expiresOn: { type: string, format: date, nullable: true }
         expired: { type: boolean }
-        daysUntilExpiry: { type: integer, format: int64, description: Negative once expired }
+        daysUntilExpiry:
+          type: integer
+          format: int64
+          nullable: true
+          description: Negative once expired; null when the credentials don't expire
         expiresSoon: { type: boolean, description: "True within 14 days of expiry, and once expired" }
         updatedAt: { type: string, format: date-time }
 

@@ -2,6 +2,7 @@
 
 package com.tradedash.infrastructure.adapter.inbound.rest
 
+import com.tradedash.application.port.inbound.BrokerInfo
 import com.tradedash.application.port.inbound.CredentialsStatus
 import com.tradedash.application.port.inbound.SkipReason
 import com.tradedash.application.port.inbound.SyncAllResult
@@ -65,33 +66,68 @@ data class SyncAllResponse(
 @Serializable
 data class SkippedSyncResponse(val accountId: UUID, val reason: SkipReason, val message: String)
 
+/** Field keys come from GET /api/brokers (the broker's credential fields). */
 @Serializable
 data class SaveCredentialsRequest(
-    /** IBKR: the Flex Web Service token. Write-only: never returned. */
-    val token: String,
-    /** IBKR: the Activity Flex Query ID (required for IBKR). */
-    val queryId: String? = null,
-    /** Last day the token works, as shown by IBKR when it was generated. */
-    val tokenExpiresOn: LocalDate,
+    /** Secret fields, e.g. IBKR {"token": ...}, Trading 212 {"apiKey": ..., "apiSecret": ...}. Write-only: never returned. */
+    val secrets: Map<String, String> = emptyMap(),
+    /** Non-secret fields, e.g. IBKR {"queryId": ...}. */
+    val settings: Map<String, String> = emptyMap(),
+    /** Last day the credentials work. Required for brokers whose credentials expire (IBKR), else optional. */
+    val expiresOn: LocalDate? = null,
 ) {
-    override fun toString() = "SaveCredentialsRequest(token=****, queryId=$queryId, tokenExpiresOn=$tokenExpiresOn)"
+    override fun toString() = "SaveCredentialsRequest(secrets=${secrets.keys}, settings=$settings, expiresOn=$expiresOn)"
 }
 
 @Serializable
 data class CredentialsResponse(
     val accountId: UUID,
-    val tokenHint: String,
-    val queryId: String?,
-    val tokenExpiresOn: LocalDate,
+    val brokerType: BrokerType,
+    /** Masked hint per stored secret, e.g. {"token": "****ABCD"}. */
+    val secretHints: Map<String, String>,
+    val settings: Map<String, String>,
+    val expiresOn: LocalDate?,
     val expired: Boolean,
-    val daysUntilExpiry: Long,
+    val daysUntilExpiry: Long?,
     val expiresSoon: Boolean,
     val updatedAt: Instant,
 ) {
     companion object {
         fun of(s: CredentialsStatus) = CredentialsResponse(
-            s.accountId.value, s.tokenHint, s.queryId, s.tokenExpiresOn,
+            s.accountId.value, s.brokerType, s.secretHints, s.settings, s.expiresOn,
             s.expired, s.daysUntilExpiry, s.expiresSoon, s.updatedAt,
+        )
+    }
+}
+
+@Serializable
+data class CredentialFieldResponse(
+    val key: String,
+    val label: String,
+    /** Secret fields go in `secrets` and are never returned; the others go in `settings`. */
+    val secret: Boolean,
+    val required: Boolean,
+    val maxLength: Int,
+    val help: String?,
+)
+
+@Serializable
+data class BrokerResponse(
+    val type: BrokerType,
+    val displayName: String,
+    val syncSupported: Boolean,
+    val expiryRequired: Boolean,
+    val expiryHelp: String?,
+    val credentialFields: List<CredentialFieldResponse>,
+) {
+    companion object {
+        fun of(b: BrokerInfo) = BrokerResponse(
+            type = b.profile.broker,
+            displayName = b.profile.displayName,
+            syncSupported = b.syncSupported,
+            expiryRequired = b.profile.expiryRequired,
+            expiryHelp = b.profile.expiryHelp,
+            credentialFields = b.profile.fields.map { CredentialFieldResponse(it.key, it.label, it.secret, it.required, it.maxLength, it.help) },
         )
     }
 }

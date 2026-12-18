@@ -1,4 +1,4 @@
-import { formatDate, useSyncAccount, type BrokerAccount } from "@tradedash/core";
+import { formatDate, useBroker, useSyncAccount, type BrokerAccount } from "@tradedash/core";
 import { Loader2, RefreshCw } from "lucide-react";
 import { Badge } from "../../../shared/ui/badge";
 import { Button } from "../../../shared/ui/button";
@@ -9,7 +9,8 @@ import { CredentialsPanel } from "./CredentialsPanel";
 
 export function AccountCard({ account }: { account: BrokerAccount }) {
   const sync = useSyncAccount(account.id);
-  const canSync = account.brokerType === "IBKR";
+  const broker = useBroker(account.brokerType);
+  const canSync = broker?.syncSupported ?? false;
 
   return (
     <Card>
@@ -18,7 +19,7 @@ export function AccountCard({ account }: { account: BrokerAccount }) {
           <div>
             <h2 className="text-base font-semibold">{account.alias}</h2>
             <div className="mt-1 flex items-center gap-2 text-xs text-slate-500">
-              <Badge>{account.brokerType === "IBKR" ? "Interactive Brokers" : "Trading 212"}</Badge>
+              <Badge>{broker?.displayName ?? account.brokerType}</Badge>
               <span>{account.baseCurrency}</span>
               <span>Added {formatDate(account.createdAt.slice(0, 10))}</span>
             </div>

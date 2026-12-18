@@ -65,6 +65,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/brokers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the supported brokers and the credential fields each needs
+         * @description Build account and credential forms from this list instead of hard-coding brokers.
+         */
+        get: operations["listBrokers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/accounts": {
         parameters: {
             query?: never;
@@ -113,11 +133,13 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** Show the stored credentials (token masked) and their expiry */
+        /** Show the stored credentials (secrets masked) and their expiry */
         get: operations["getCredentials"];
         /**
          * Save or replace the account's broker credentials
-         * @description The token is encrypted before it is stored and is never returned.
+         * @description Send the fields listed for the account's broker in `GET /api/brokers`: secret fields in `secrets`, the others
+         *     in `settings`. Unknown fields, a missing required field or a missing `expiresOn` (for brokers whose credentials
+         *     expire) are a 400. Secrets are encrypted before they are stored and are never returned.
          */
         put: operations["saveCredentials"];
         post?: never;
@@ -297,10 +319,36 @@ export interface components {
             updatedAt: string;
         };
         /**
-         * @description TRADING_212 can be registered but has no sync adapter yet.
+         * @description Brokers TradeDash knows. Whether one can be synced yet is `Broker.syncSupported`.
          * @enum {string}
          */
         BrokerType: "IBKR" | "TRADING_212";
+        CredentialField: {
+            /**
+             * @description Key in SaveCredentialsRequest.secrets or .settings
+             * @example token
+             */
+            key: string;
+            /** @example Flex Web Service token */
+            label: string;
+            /** @description Secret fields go in `secrets` and are never returned; the others go in `settings` */
+            secret: boolean;
+            required: boolean;
+            maxLength: number;
+            /** @description Where to find the value */
+            help: string | null;
+        };
+        Broker: {
+            type: components["schemas"]["BrokerType"];
+            /** @example Interactive Brokers */
+            displayName: string;
+            /** @description False until a sync adapter for the broker exists; accounts can still be registered */
+            syncSupported: boolean;
+            /** @description True when the credentials have a last day (IBKR Flex tokens); then `expiresOn` is required */
+            expiryRequired: boolean;
+            expiryHelp: string | null;
+            credentialFields: components["schemas"]["CredentialField"][];
+        };
         RegisterBrokerAccountRequest: {
             brokerType: components["schemas"]["BrokerType"];
             /** @example IBKR main */
@@ -321,34 +369,51 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
         };
+        /** @description Field keys come from the broker's `credentialFields` in `GET /api/brokers`. */
         SaveCredentialsRequest: {
-            /**
-             * Format: password
-             * @description IBKR Flex Web Service token. Never returned.
-             */
-            token: string;
-            /** @description IBKR Activity Flex Query ID (required for IBKR). The query must cover exactly one IBKR account. */
-            queryId?: string;
+            /** @description Secret fields, e.g. IBKR `{"token"}`, Trading 212 `{"apiKey", "apiSecret"}`. Never returned. */
+            secrets?: {
+                [key: string]: string;
+            };
+            /** @description Non-secret fields, e.g. IBKR `{"queryId"}` */
+            settings?: {
+                [key: string]: string;
+            };
             /**
              * Format: date
-             * @description Last day the token works, as shown by IBKR. Can't be in the past.
+             * @description Last day the credentials work. Required when the broker's `expiryRequired` is true; can't be in the past.
              */
-            tokenExpiresOn: string;
+            expiresOn?: string | null;
         };
         Credentials: {
             /** Format: uuid */
             accountId: string;
-            /** @example ****ABCD */
-            tokenHint: string;
-            queryId: string | null;
+            brokerType: components["schemas"]["BrokerType"];
+            /**
+             * @description Masked hint per stored secret
+             * @example {
+             *       "token": "****ABCD"
+             *     }
+             */
+            secretHints: {
+                [key: string]: string;
+            };
+            /**
+             * @example {
+             *       "queryId": "123456"
+             *     }
+             */
+            settings: {
+                [key: string]: string;
+            };
             /** Format: date */
-            tokenExpiresOn: string;
+            expiresOn: string | null;
             expired: boolean;
             /**
              * Format: int64
-             * @description Negative once expired
+             * @description Negative once expired; null when the credentials don't expire
              */
-            daysUntilExpiry: number;
+            daysUntilExpiry: number | null;
             /** @description True within 14 days of expiry, and once expired */
             expiresSoon: boolean;
             /** Format: date-time */
@@ -738,6 +803,26 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
+    listBrokers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every broker type, in the order of BrokerType */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Broker"][];
+                };
+            };
+        };
+    };
     listBrokerAccounts: {
         parameters: {
             query?: never;
@@ -858,13 +943,6 @@ export interface operations {
         };
         requestBody: {
             content: {
-                /**
-                 * @example {
-                 *       "token": "<your IBKR Flex token>",
-                 *       "queryId": "123456",
-                 *       "tokenExpiresOn": "2027-12-15"
-                 *     }
-                 */
                 "application/json": components["schemas"]["SaveCredentialsRequest"];
             };
         };

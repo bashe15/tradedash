@@ -23,7 +23,7 @@ export function AccountsPage() {
       {accounts.isPending && <Spinner />}
       {accounts.isError && <ErrorBox error={accounts.error} />}
       {accounts.data?.length === 0 && (
-        <EmptyState title="No accounts yet">Add your IBKR account above, then save its Flex token to start syncing.</EmptyState>
+        <EmptyState title="No accounts yet">Add a broker account above, then save its credentials to start syncing.</EmptyState>
       )}
       {accounts.data?.map((a) => <AccountCard key={a.id} account={a} />)}
     </div>

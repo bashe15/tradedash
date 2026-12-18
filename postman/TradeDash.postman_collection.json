@@ -269,6 +269,24 @@
       "name": "2. Broker accounts",
       "item": [
         {
+          "name": "List brokers and their credential fields",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/brokers",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "brokers"
+              ]
+            },
+            "description": "Every broker TradeDash knows, whether it can be synced yet, and the credential fields to send to PUT /api/accounts/{id}/credentials (secret fields in `secrets`, the others in `settings`)."
+          }
+        },
+        {
           "name": "Register IBKR account",
           "request": {
             "method": "POST",
@@ -292,6 +310,50 @@
             "body": {
               "mode": "raw",
               "raw": "{\n  \"brokerType\": \"IBKR\",\n  \"alias\": \"IBKR main\",\n  \"baseCurrency\": \"EUR\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+                  "if (pm.response.code === 201) { pm.collectionVariables.set('accountId', pm.response.json().id); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Register Trading 212 account",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/accounts",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "accounts"
+              ]
+            },
+            "description": "Registers a broker account. Saves its id into `accountId`. baseCurrency is the currency your stats are reported in.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"brokerType\": \"TRADING_212\",\n  \"alias\": \"Trading 212\",\n  \"baseCurrency\": \"EUR\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -377,7 +439,7 @@
       "name": "3. Broker credentials",
       "item": [
         {
-          "name": "Save credentials",
+          "name": "Save IBKR credentials",
           "request": {
             "method": "PUT",
             "header": [
@@ -401,7 +463,7 @@
             "description": "Stores the IBKR Flex token (encrypted, never returned), Flex Query ID and the token's last valid day. Calling it again replaces them. Fill ibkrFlexToken, ibkrQueryId and tokenExpiresOn first, in the collection's Variables tab (Current value only, so the token isn't synced to Postman's cloud).",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"token\": \"{{ibkrFlexToken}}\",\n  \"queryId\": \"{{ibkrQueryId}}\",\n  \"tokenExpiresOn\": \"{{tokenExpiresOn}}\"\n}",
+              "raw": "{\n  \"secrets\": {\n    \"token\": \"{{ibkrFlexToken}}\"\n  },\n  \"settings\": {\n    \"queryId\": \"{{ibkrQueryId}}\"\n  },\n  \"expiresOn\": \"{{tokenExpiresOn}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -422,7 +484,52 @@
           ]
         },
         {
-          "name": "Get credentials (token masked)",
+          "name": "Save Trading 212 credentials",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/accounts/{{accountId}}/credentials",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "accounts",
+                "{{accountId}}",
+                "credentials"
+              ]
+            },
+            "description": "Trading 212 API key and secret (Trading 212 app > Settings > API). They don't expire, so no expiresOn. Set the t212ApiKey and t212ApiSecret variables in Current value only, never Initial value.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"secrets\": {\n    \"apiKey\": \"{{t212ApiKey}}\",\n    \"apiSecret\": \"{{t212ApiSecret}}\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get credentials (secrets masked)",
           "request": {
             "method": "GET",
             "header": [],
@@ -810,6 +917,14 @@
     {
       "key": "syncTo",
       "value": "2026-12-14"
+    },
+    {
+      "key": "t212ApiKey",
+      "value": ""
+    },
+    {
+      "key": "t212ApiSecret",
+      "value": ""
     }
   ]
 }

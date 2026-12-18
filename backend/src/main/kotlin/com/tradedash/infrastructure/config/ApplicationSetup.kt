@@ -3,6 +3,7 @@ package com.tradedash.infrastructure.config
 import com.tradedash.infrastructure.adapter.inbound.rest.ApiJson
 import com.tradedash.infrastructure.adapter.inbound.rest.routes.brokerAccountRoutes
 import com.tradedash.infrastructure.adapter.inbound.rest.routes.brokerCredentialsRoutes
+import com.tradedash.infrastructure.adapter.inbound.rest.routes.brokerRoutes
 import com.tradedash.infrastructure.adapter.inbound.rest.routes.healthRoutes
 import com.tradedash.infrastructure.adapter.inbound.rest.routes.statsRoutes
 import com.tradedash.infrastructure.adapter.inbound.rest.problems
@@ -65,6 +66,7 @@ fun Application.configureApplication(config: AppConfig, brokers: List<Module> = 
     val db = get<R2dbcDatabase>()
     routing {
         healthRoutes { suspendTransaction(db) { exec("SELECT 1") { true }?.firstOrNull() == true } }
+        brokerRoutes(get())
         brokerAccountRoutes(get(), get())
         brokerCredentialsRoutes(get())
         syncRoutes(get(), get(), get())

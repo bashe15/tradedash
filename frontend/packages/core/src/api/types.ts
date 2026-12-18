@@ -3,6 +3,8 @@ import type { components } from "./schema";
 type S = components["schemas"];
 
 export type BrokerType = S["BrokerType"];
+export type Broker = S["Broker"];
+export type CredentialField = S["CredentialField"];
 export type BrokerAccount = S["BrokerAccount"];
 export type RegisterBrokerAccountRequest = S["RegisterBrokerAccountRequest"];
 export type Credentials = S["Credentials"];

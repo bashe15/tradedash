@@ -30,19 +30,22 @@ class BrokerCredentialsServiceTest {
     private suspend fun givenAccount(broker: BrokerType = BrokerType.IBKR) =
         accounts.save(BrokerAccount(ACCOUNT, broker, "Main", Currency.EUR, T0))
 
-    private fun cmd(expiresOn: LocalDate = LocalDate.of(2025, 1, 20), queryId: String? = " 987654 ") =
-        SaveBrokerCredentialsCommand(ACCOUNT, " $token ", queryId, expiresOn)
+    private fun cmd(expiresOn: LocalDate? = LocalDate.of(2025, 1, 20), queryId: String? = " 987654 ", token: String = this.token) =
+        SaveBrokerCredentialsCommand(ACCOUNT, mapOf("token" to " $token "), listOfNotNull(queryId?.let { "queryId" to it }).toMap(), expiresOn)
+
+    private fun storedToken() = store.store.getValue(ACCOUNT).secret("token").value
 
     @Test fun `save stores the token and reports only a hint and the expiry`() = runTest {
         givenAccount()
         val status = service.save(cmd())
 
-        assertEquals("****1234", status.tokenHint)
-        assertEquals("987654", status.queryId)
+        assertEquals(mapOf("token" to "****1234"), status.secretHints)
+        assertEquals(mapOf("queryId" to "987654"), status.settings)
+        assertEquals(BrokerType.IBKR, status.brokerType)
         assertEquals(14, status.daysUntilExpiry)
         assertTrue(status.expiresSoon)
         assertFalse(status.expired)
-        assertEquals(token, store.store.getValue(ACCOUNT).token.value)
+        assertEquals(token, storedToken())
         assertFalse(token in status.toString())
         assertFalse(token in store.store.getValue(ACCOUNT).toString(), "the domain object never prints the token")
         assertFalse(token in cmd().toString())
@@ -51,8 +54,8 @@ class BrokerCredentialsServiceTest {
     @Test fun `saving again replaces the old token`() = runTest {
         givenAccount()
         service.save(cmd())
-        service.save(cmd(expiresOn = LocalDate.of(2025, 12, 31)).copy(token = "NEW-TOKEN-ABCDEFGH-9999"))
-        assertEquals("NEW-TOKEN-ABCDEFGH-9999", store.store.getValue(ACCOUNT).token.value)
+        service.save(cmd(expiresOn = LocalDate.of(2025, 12, 31), token = "NEW-TOKEN-ABCDEFGH-9999"))
+        assertEquals("NEW-TOKEN-ABCDEFGH-9999", storedToken())
         assertFalse(service.status(ACCOUNT)!!.expiresSoon)
     }
 
@@ -60,7 +63,7 @@ class BrokerCredentialsServiceTest {
         givenAccount()
         service.save(cmd(expiresOn = LocalDate.of(2025, 1, 6)))
         assertFalse(service.status(ACCOUNT)!!.expired, "valid through its expiry day")
-        store.save(store.store.getValue(ACCOUNT).copy(tokenExpiresOn = LocalDate.of(2025, 1, 1)))
+        store.save(store.store.getValue(ACCOUNT).copy(expiresOn = LocalDate.of(2025, 1, 1)))
         val status = service.status(ACCOUNT)!!
         assertTrue(status.expired)
         assertEquals(-5, status.daysUntilExpiry)
@@ -71,8 +74,25 @@ class BrokerCredentialsServiceTest {
         givenAccount()
         assertThrows<IllegalArgumentException> { service.save(cmd(queryId = null)) }.also { assertTrue("queryId" in it.message!!) }
         assertThrows<IllegalArgumentException> { service.save(cmd(expiresOn = LocalDate.of(2025, 1, 5))) }
-        assertThrows<IllegalArgumentException> { service.save(cmd().copy(token = "  ")) }
+        assertThrows<IllegalArgumentException> { service.save(cmd(token = "  ")) }
+        assertThrows<IllegalArgumentException> { service.save(cmd(expiresOn = null)) }.also { assertTrue("expiresOn" in it.message!!) }
+        assertThrows<IllegalArgumentException> { service.save(cmd().copy(secrets = mapOf("token" to token, "pin" to "1"))) }
+            .also { assertTrue("pin" in it.message!! && token !in it.message!!) }
+        assertThrows<IllegalArgumentException> { service.save(cmd().copy(settings = mapOf("token" to "x", "queryId" to "1"))) }
         assertThrows<AccountNotFoundException> { service.status(AccountId.random()) }
+    }
+
+    @Test fun `Trading 212 needs an API key and secret and no expiry`() = runTest {
+        givenAccount(BrokerType.TRADING_212)
+        val t212 = SaveBrokerCredentialsCommand(ACCOUNT, mapOf("apiKey" to "KEY-000000000001", "apiSecret" to "SECRET-0000000002"))
+        val status = service.save(t212)
+        assertEquals(mapOf("apiKey" to "****0001", "apiSecret" to "****0002"), status.secretHints)
+        assertNull(status.expiresOn)
+        assertNull(status.daysUntilExpiry)
+        assertFalse(status.expired)
+        assertFalse(status.expiresSoon)
+        assertThrows<IllegalArgumentException> { service.save(t212.copy(secrets = mapOf("apiKey" to "KEY-000000000001"))) }
+        assertThrows<IllegalArgumentException> { service.save(cmd()) } // IBKR fields on a Trading 212 account
     }
 
     @Test fun `status and delete`() = runTest {

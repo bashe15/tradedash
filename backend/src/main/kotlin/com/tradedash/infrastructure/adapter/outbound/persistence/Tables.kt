@@ -94,10 +94,11 @@ internal object SyncRunsTable : Table("sync_runs") {
 
 internal object BrokerCredentialsTable : Table("broker_credentials") {
     val accountId = javaUUID("account_id")
-    /** AES-256-GCM output of SecretCipher. Never the plain token. */
-    val tokenCiphertext = binary("token_ciphertext")
-    val queryId = varchar("query_id", 64).nullable()
-    val tokenExpiresOn = date("token_expires_on")
+    /** AES-256-GCM output of SecretCipher over a JSON object of all secret fields. Never plain text. */
+    val secretsCiphertext = binary("secrets_ciphertext")
+    /** JSON object of the non-secret fields. */
+    val settings = text("settings")
+    val expiresOn = date("expires_on").nullable()
     val createdAt = timestampWithTimeZone("created_at")
     val updatedAt = timestampWithTimeZone("updated_at")
     override val primaryKey = PrimaryKey(accountId)
