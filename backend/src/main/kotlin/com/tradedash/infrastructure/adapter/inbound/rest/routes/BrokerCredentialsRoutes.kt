@@ -16,13 +16,13 @@ import io.ktor.server.routing.get
 import io.ktor.server.routing.put
 import io.ktor.server.routing.route
 
-/** The token goes in, never out: responses only carry a masked hint. */
+/** Secrets go in, never out: responses only carry masked hints. Fields per broker: GET /api/brokers. */
 fun Route.brokerCredentialsRoutes(credentials: ManageBrokerCredentialsUseCase) {
     route("/api/accounts/{accountId}/credentials") {
         put {
             val accountId = AccountId(call.uuidParam("accountId"))
             val request = call.receive<SaveCredentialsRequest>()
-            val saved = credentials.save(SaveBrokerCredentialsCommand(accountId, request.token, request.queryId, request.tokenExpiresOn))
+            val saved = credentials.save(SaveBrokerCredentialsCommand(accountId, request.secrets, request.settings, request.expiresOn))
             call.respond(CredentialsResponse.of(saved))
         }
         get {

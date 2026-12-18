@@ -1,4 +1,4 @@
-import { useAccounts } from "@tradedash/core";
+import { useAccounts, useBrokers } from "@tradedash/core";
 import { Button } from "./button";
 import { Input, Label, Select } from "./form";
 import { useStatsFilter } from "../hooks/useStatsFilter";
@@ -19,6 +19,7 @@ const presets = [
 export function FilterBar() {
   const { filter, account, update } = useStatsFilter();
   const accounts = useAccounts();
+  const brokers = useBrokers();
 
   return (
     <div className="flex flex-wrap items-end gap-3">
@@ -28,7 +29,7 @@ export function FilterBar() {
           <option value="">All accounts</option>
           {accounts.data?.map((a) => (
             <option key={a.id} value={a.id}>
-              {a.alias} ({a.brokerType === "IBKR" ? "IBKR" : "Trading 212"})
+              {a.alias} ({brokers.data?.find((b) => b.type === a.brokerType)?.displayName ?? a.brokerType})
             </option>
           ))}
         </Select>

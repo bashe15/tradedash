@@ -25,7 +25,7 @@ class IbkrBrokerReportAdapterTest {
     private val account = BrokerAccount(AccountId.random(), BrokerType.IBKR, "IBKR", Currency.EUR, Instant.EPOCH)
     private val statementXml = fixture("activity-statement.xml")
 
-    private val creds = BrokerCredentials(account.id, SecretToken(TOKEN), "987654", LocalDate.of(2099, 1, 1), Instant.EPOCH)
+    private val creds = BrokerCredentials(account.id, mapOf("token" to SecretToken(TOKEN)), mapOf("queryId" to "987654"), LocalDate.of(2099, 1, 1), Instant.EPOCH)
 
     /** "Now" for the adapter: 2025-07-01, so ranges ending before 2025-06-30 are complete. */
     private var clock: Clock = Clock.fixed(Instant.parse("2025-07-01T12:00:00Z"), ZoneOffset.UTC)
@@ -74,7 +74,7 @@ class IbkrBrokerReportAdapterTest {
 
     @Test fun `the token and query id come from the stored credentials`() = runTest {
         val (adapter, http) = adapter()
-        adapter.fetchReport(account, creds.copy(token = SecretToken("TOKEN-FROM-DB-0042"), queryId = "555"), null)
+        adapter.fetchReport(account, creds.copy(secrets = mapOf("token" to SecretToken("TOKEN-FROM-DB-0042")), settings = mapOf("queryId" to "555")), null)
         val send = http.calls.first { it.endpoint == "SendRequest" }.params
         assertEquals("TOKEN-FROM-DB-0042", send["t"])
         assertEquals("555", send["q"])

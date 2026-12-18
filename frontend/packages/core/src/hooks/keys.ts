@@ -2,6 +2,7 @@ import type { StatsFilter, TradeFilter } from "../api/types";
 
 /** Query keys in one place so mutations can invalidate exactly what they change. */
 export const queryKeys = {
+  brokers: ["brokers"] as const,
   accounts: ["accounts"] as const,
   account: (id: string) => ["accounts", id] as const,
   credentials: (accountId: string) => ["accounts", accountId, "credentials"] as const,

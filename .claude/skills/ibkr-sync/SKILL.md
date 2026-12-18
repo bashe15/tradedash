@@ -29,13 +29,13 @@ Through Docker the request goes via nginx, which allows 300 s (`proxy_read_timeo
 curl -s -X POST localhost:8080/api/accounts -H 'Content-Type: application/json' \
   -d '{"brokerType":"IBKR","alias":"IBKR main","baseCurrency":"EUR"}'
 
-# Store credentials: token encrypted (AES-256-GCM, CREDENTIALS_ENCRYPTION_KEY), queryId required for IBKR,
-# tokenExpiresOn = last day the token works, as IBKR showed it. PUT again to replace.
+# Store credentials (fields per broker: GET /api/brokers). secrets.token is encrypted (AES-256-GCM, CREDENTIALS_ENCRYPTION_KEY),
+# settings.queryId is required for IBKR, expiresOn = last day the token works, as IBKR showed it. PUT again to replace.
 curl -s -X PUT localhost:8080/api/accounts/<account-id>/credentials -H 'Content-Type: application/json' \
-  -d '{"token":"<flex-token>","queryId":"<flex-query-id>","tokenExpiresOn":"YYYY-MM-DD"}'
+  -d '{"secrets":{"token":"<flex-token>"},"settings":{"queryId":"<flex-query-id>"},"expiresOn":"YYYY-MM-DD"}'
 
 # Check without revealing the token
-curl -s localhost:8080/api/accounts/<account-id>/credentials   # tokenHint, daysUntilExpiry, expiresSoon (<=14 d), expired
+curl -s localhost:8080/api/accounts/<account-id>/credentials   # secretHints.token, settings.queryId, daysUntilExpiry, expiresSoon (<=14 d), expired
 ```
 
 The Flex query in IBKR Client Portal must be an **Activity Flex Query, Format XML**, covering exactly **one** account, with Trades (level of detail: Execution), Cash Transactions, Open Positions and Account Information. Full checklist: `SETUP.md` section 3A.
@@ -62,7 +62,7 @@ Watch it: `docker compose logs -f backend | grep -E 'IBKR|sync'` (logs show the 
 | Symptom | Meaning | Fix |
 |---|---|---|
 | skipped `NO_CREDENTIALS` | nothing stored for the account | step 1 PUT |
-| skipped `TOKEN_EXPIRED`, or PUT says `tokenExpiresOn ... is in the past` | token past its expiry | developer generates a new token in IBKR (Reports > Settings > Flex Web Service) and PUTs it with the new date |
+| skipped `TOKEN_EXPIRED`, or PUT says `expiresOn ... is in the past` | token past its expiry | developer generates a new token in IBKR (Reports > Settings > Flex Web Service) and PUTs it with the new date |
 | skipped `CREDENTIALS_UNREADABLE` | `CREDENTIALS_ENCRYPTION_KEY` changed since the token was saved | restore the old key, or PUT the credentials again |
 | skipped `ALREADY_RUNNING` / 409 | a sync for that account is in progress (scheduler or another request) | wait, then check sync-runs |
 | skipped `BROKER_NOT_SUPPORTED` | e.g. a `TRADING_212` account; no adapter yet | see `add-broker` |

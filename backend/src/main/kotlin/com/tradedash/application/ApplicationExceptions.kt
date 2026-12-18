@@ -15,7 +15,7 @@ class CredentialsMissingException(val accountId: AccountId) :
     ApplicationException("No broker credentials stored for account $accountId; save them with PUT /api/accounts/$accountId/credentials")
 
 class CredentialsExpiredException(val accountId: AccountId, val expiredOn: java.time.LocalDate) :
-    ApplicationException("The broker token for account $accountId expired on $expiredOn; generate a new one and save it")
+    ApplicationException("The broker credentials for account $accountId expired on $expiredOn; generate new ones and save them")
 
 /** The stored token can't be decrypted, e.g. because CREDENTIALS_ENCRYPTION_KEY changed. */
 class CredentialsUnreadableException(val accountId: AccountId) :

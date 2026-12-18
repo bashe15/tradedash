@@ -82,7 +82,7 @@ class FakeFxRates(private val rates: Map<Pair<Currency, Currency>, BigDecimal> =
 class FakeBrokerReports(override val broker: BrokerType, var report: suspend () -> BrokerReport) : BrokerReportPort {
     val usedTokens = mutableListOf<String>()
     override suspend fun fetchReport(account: BrokerAccount, credentials: BrokerCredentials, range: DateRange?): BrokerReport {
-        usedTokens += credentials.token.value
+        usedTokens += credentials.secrets.values.first().value
         return report()
     }
 }
@@ -96,7 +96,7 @@ class InMemoryCredentials : BrokerCredentialsRepositoryPort {
 
 /** Valid IBKR-style credentials for [accountId]. */
 fun credentials(accountId: AccountId, expiresOn: LocalDate = LocalDate.of(2099, 1, 1), token: String = "TEST-FLEX-TOKEN-0001") =
-    BrokerCredentials(accountId, SecretToken(token), "123456", expiresOn, java.time.Instant.EPOCH)
+    BrokerCredentials(accountId, mapOf("token" to SecretToken(token)), mapOf("queryId" to "123456"), expiresOn, java.time.Instant.EPOCH)
 
 class InMemoryUsers : com.tradedash.application.port.outbound.UserRepositoryPort {
     val store = linkedMapOf<com.tradedash.domain.valueobject.UserId, com.tradedash.domain.model.User>()

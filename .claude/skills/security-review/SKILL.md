@@ -19,7 +19,7 @@ Start from the diff: `git diff origin/main...HEAD` (or `git diff --staged`). Sec
 - [ ] No logger call, exception message, `toString()` or `SyncRun.errorMessage` contains a token, password, password hash, `Authorization` header, or a broker URL with credentials in the query string (IBKR puts the token in `?t=`). See `FlexCredentials.toString()` (`token=****`), `IbkrFlexException` and the comment in `FlexHttpGateway.kt` that drops client exception messages because they contain the URL.
 - [ ] Raw broker response bodies are not logged or stored (they hold account data); `FlexResponseParser.nonXml` logs only the length.
 - [ ] Ktor client logging, if added, must not log URLs/headers for broker clients. `CallLogging` logs only method/path of `/api/*`, never bodies; keep it that way.
-- [ ] Response DTOs: credentials only as `tokenHint` (`SecretToken.masked()`); users never expose `password` or `passwordHash` (`UserApiIntegrationTest` asserts this; extend it for new fields).
+- [ ] Response DTOs: credentials only as `secretHints` (`SecretToken.masked()`), never a `secrets` value; users never expose `password` or `passwordHash` (`UserApiIntegrationTest` asserts this; extend it for new fields).
 - [ ] `Problems.kt`: unknown errors stay a generic 500 `"Unexpected error"`; no stack traces or SQL in problem bodies.
 
 ## 3. Passwords: BCrypt only
@@ -50,7 +50,7 @@ Start from the diff: `git diff origin/main...HEAD` (or `git diff --staged`). Sec
 ## 7. Frontend (`frontend/`)
 
 - [ ] No secret in a `VITE_*` variable or anywhere in `apps/web`/`packages/core` source: Vite inlines `import.meta.env.VITE_*` into the public JS bundle. Only non-secret settings such as `VITE_API_BASE_URL` / `VITE_API_PROXY`.
-- [ ] Token and secret inputs are `type="password" autoComplete="off"` (see `CredentialsPanel.tsx`), cleared after save, and never rendered back; the UI shows only `tokenHint`.
+- [ ] Token and secret inputs are `type="password" autoComplete="off"` (see `CredentialsPanel.tsx`), cleared after save, and never rendered back; the UI shows only `secretHints`. Secret fields are those with `secret: true` in `GET /api/brokers`.
 - [ ] Secrets never go into React Query keys or cached data, `localStorage`/`sessionStorage`, the URL (filters live in the URL via `useStatsFilter`), `console.*`, or error messages. `useSaveCredentials` caches only the masked response.
 - [ ] No `dangerouslySetInnerHTML` or `innerHTML`; backend strings (`errorMessage`, `detail`, aliases) are rendered as text.
 - [ ] The API client stays same-origin (`configureApi({ baseUrl: "" })`) behind nginx/Vite; no hard-coded backend hosts or credentials in `client.ts`.

@@ -18,14 +18,14 @@ Use the IBKR adapter (`infrastructure/adapter/outbound/ibkr/`) as the reference 
 
 ## 1. Broker type
 
-`BrokerType` in `domain/valueobject/Enums.kt` already has `IBKR` and `TRADING_212`. Add a new value only for a new broker; it's stored as text in `broker_accounts.broker_type` and `executions.broker` (VARCHAR 32), so no migration is needed unless you add broker-specific columns. Add the value to the `BrokerType` enum in `backend/openapi.yaml` too.
+`BrokerType` in `domain/valueobject/Enums.kt` already has `IBKR` and `TRADING_212`. A new broker (e.g. Trade Republic) needs a new value **and** its `BrokerProfile` in `domain/model/BrokerProfile.kt` (`BrokerProfiles.of` is an exhaustive `when`, so it won't compile without one): display name, credential fields (`key`, `label`, `secret`, `required`, `maxLength`, `help`) and whether the credentials expire. `GET /api/brokers`, credential validation, storage and the web forms all read the profile, so no endpoint, DTO, migration or form changes are needed for a new set of fields. The enum value is it's stored as text in `broker_accounts.broker_type` and `executions.broker` (VARCHAR 32), so no migration is needed unless you add broker-specific columns. Add the value to the `BrokerType` enum in `backend/openapi.yaml` too.
 
 ## 2. Adapter: `infrastructure/adapter/outbound/<broker>/`
 
 (`trading212/` already exists with a `.gitkeep`.)
 
 - `XxxBrokerReportAdapter : BrokerReportPort` with `override val broker = BrokerType.XXX`.
-- `fetchReport` gets **decrypted** credentials from the database (`credentials.token.value`, optional `credentials.queryId`); expiry was already checked. Never take tokens from env vars or config.
+- `fetchReport` gets **decrypted** credentials from the database: `credentials.secret(Trading212Fields.API_KEY).value` for a secret field, `credentials.setting(key)` for a plain one (keys as in the profile, constants like `IbkrFields`); expiry was already checked. Never take tokens from env vars or config.
 - Map each fill to `BrokerExecution` and each dividend/fee/deposit/withholding to `BrokerCashTransaction`:
   - `externalId` = the broker's stable unique id for that row (IBKR uses `tradeID`/`ibExecID`; T212 its order/transaction id). This is the dedupe key: it must be identical on every re-fetch, or re-syncs will create duplicates.
   - `quantity` positive, `side` BUY/SELL, `fee` non-negative, cash `amount` signed from the account's view, amounts as `BigDecimal` (parse strings directly, never via `Double`).
@@ -49,18 +49,16 @@ Add it to the default `brokers` list in **both** `appModules(...)` and `Applicat
 
 ## 4. Credentials rules
 
-`BrokerCredentialsService.save` requires `queryId` only for IBKR. If the new broker needs a second secret (T212 has API key **and** secret), decide with the developer how to store it: either encode both in the encrypted token field, or add an encrypted column via a migration (`database-change` skill) and extend `SecretCipher` usage in `ExposedBrokerCredentialsRepository`. Never add a plaintext secret column. Update `SaveCredentialsRequest`, openapi.yaml and the Postman `3. Broker credentials` folder accordingly.
+Credentials are generic: `PUT /api/accounts/{id}/credentials` takes `{secrets: {...}, settings: {...}, expiresOn}`, `BrokerCredentialsService.save` validates them against the broker's profile (unknown or missing fields, a secret sent as a setting, a missing expiry are 400), and `ExposedBrokerCredentialsRepository` stores all secret fields as one AES-256-GCM encrypted JSON object, the settings as plain JSON. Put anything that must not leak in a `secret = true` field; never store a secret as a setting. Add example requests for the new broker to openapi.yaml (`saveCredentials` examples) and the Postman `3. Broker credentials` folder. Brokers whose sign-in needs an interactive step (Trade Republic: phone number + PIN, then a one-time code) need a session flow on top of this; design it with the developer first.
 
 ## 5. Frontend (`frontend/`)
 
-The UI already lists `TRADING_212` but marks it as not syncable. For any broker:
+The UI reads the broker list from `GET /api/brokers`. For any broker:
 
-1. `pnpm gen:api` after changing `openapi.yaml`, so `BrokerType` and `SaveCredentialsRequest` in `packages/core/src/api/schema.d.ts` include the new value and fields. Commit the file.
-2. `apps/web/src/features/accounts/components/RegisterAccountForm.tsx`: add the `<option>` (or drop the "(sync not available yet)" note once the adapter ships).
-3. `apps/web/src/features/accounts/components/CredentialsPanel.tsx`: the form branches on `isIbkr` (Flex token + Query ID). Add the new broker's fields, e.g. T212 API key and secret, both `type="password" autoComplete="off"`, with labels saying where to find them. Never show a saved secret again; after saving show only `tokenHint`.
-4. Broker display names: `apps/web/src/shared/ui/FilterBar.tsx` maps `brokerType` to a label with a two-way ternary; replace it with a lookup that covers every `BrokerType`. Search for other `=== "IBKR"` checks: `grep -rn '"IBKR"' frontend/apps frontend/packages`.
-5. Nothing else changes: sync, stats and trades hooks in `@tradedash/core` are broker-agnostic.
-6. `pnpm typecheck && pnpm build`, then try it at http://localhost:3000/accounts.
+1. `pnpm gen:api` after adding the `BrokerType` value to `openapi.yaml`, so `schema.d.ts` includes it. Commit the file.
+2. Nothing else: `RegisterAccountForm.tsx`, `CredentialsPanel.tsx`, `AccountCard.tsx` and `FilterBar.tsx` build the broker list, labels, credential inputs (secret fields as `type="password"`) and the sync button from `useBrokers()` (`GET /api/brokers`). The "(sync not available yet)" note disappears once the adapter's Koin module is installed.
+3. Sync, stats and trades hooks in `@tradedash/core` are broker-agnostic too. Don't add `=== "IBKR"` checks; read the broker's description instead.
+4. `pnpm typecheck && pnpm build`, then try it at http://localhost:3000/accounts.
 
 ## 6. Tests and fixtures
 

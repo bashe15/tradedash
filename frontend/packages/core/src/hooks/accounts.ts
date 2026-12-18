@@ -1,7 +1,21 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError, unwrap } from "../api/client";
-import type { RegisterBrokerAccountRequest, SaveCredentialsRequest } from "../api/types";
+import type { BrokerType, RegisterBrokerAccountRequest, SaveCredentialsRequest } from "../api/types";
 import { queryKeys } from "./keys";
+
+/** Supported brokers and their credential fields. Fixed per backend version, so it is fetched once. */
+export function useBrokers() {
+  return useQuery({
+    queryKey: queryKeys.brokers,
+    queryFn: () => unwrap(api().GET("/api/brokers")),
+    staleTime: Infinity,
+  });
+}
+
+/** One broker's description from [useBrokers], or undefined while loading. */
+export function useBroker(type: BrokerType) {
+  return useBrokers().data?.find((b) => b.type === type);
+}
 
 export function useAccounts() {
   return useQuery({
@@ -18,7 +32,7 @@ export function useRegisterAccount() {
   });
 }
 
-/** Stored credentials (token masked), or null when none are saved yet. */
+/** Stored credentials (secrets masked), or null when none are saved yet. */
 export function useCredentials(accountId: string) {
   return useQuery({
     queryKey: queryKeys.credentials(accountId),

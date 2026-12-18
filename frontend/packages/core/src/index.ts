@@ -4,6 +4,8 @@ export type { components, paths } from "./api/schema";
 export { queryKeys } from "./hooks/keys";
 export {
   useAccounts,
+  useBroker,
+  useBrokers,
   useCredentials,
   useDeleteCredentials,
   useRegisterAccount,

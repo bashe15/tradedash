@@ -59,7 +59,7 @@ class SyncBrokerService(
         val reportPort = reportsByBroker[account.brokerType] ?: throw BrokerNotConfiguredException(account.brokerType)
 
         val creds = credentials.findByAccount(account.id) ?: throw CredentialsMissingException(account.id)
-        if (creds.isExpired(LocalDate.now(clock))) throw CredentialsExpiredException(account.id, creds.tokenExpiresOn)
+        creds.expiresOn?.let { if (creds.isExpired(LocalDate.now(clock))) throw CredentialsExpiredException(account.id, it) }
 
         if (!running.add(account.id)) throw SyncAlreadyRunningException(account.id)
         try {

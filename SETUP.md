@@ -50,7 +50,7 @@ tradedash/
    * Period: as long as possible (up to 365 days). FIFO P&L needs the **full trade history** — positions opened before the earliest
      statement date cannot be matched. Older history can be backfilled by syncing with an explicit date range (fetched in 365-day windows).
 3. Note the **Query ID** (e.g., `123456`). The query must cover exactly **one** IBKR account; a sync stops with an error if it returns several.
-4. Go to **Reports** $\rightarrow$ **Settings** $\rightarrow$ **Flex Web Service Configuration**, enable it, and generate your **Flex Token**. Note its **expiry date**: you save it with the token as `tokenExpiresOn`.
+4. Go to **Reports** $\rightarrow$ **Settings** $\rightarrow$ **Flex Web Service Configuration**, enable it, and generate your **Flex Token**. Note its **expiry date**: you save it with the token as `expiresOn`.
 
 ### B. Trading 212 (Public API)
 1. Open **Trading 212** $\rightarrow$ **Settings** $\rightarrow$ **API (Beta)**.
@@ -145,10 +145,10 @@ Broker credentials live in the database, not in `.env`. The token is encrypted w
    curl -X POST localhost:8080/api/accounts -H 'Content-Type: application/json' \
      -d '{"brokerType":"IBKR","alias":"IBKR main","baseCurrency":"EUR"}'
    ```
-2. Save its credentials. `tokenExpiresOn` is the last day the token works, as shown by IBKR when you generate it. Calling it again replaces the token.
+2. Save its credentials. The fields per broker are listed by `GET /api/brokers`: secret fields go in `secrets`, the others in `settings`. For IBKR, `expiresOn` is the last day the token works, as shown by IBKR when you generate it. Calling it again replaces the stored credentials.
    ```bash
    curl -X PUT localhost:8080/api/accounts/<account-id>/credentials -H 'Content-Type: application/json' \
-     -d '{"token":"<flex-token>","queryId":"<flex-query-id>","tokenExpiresOn":"2026-12-15"}'
+     -d '{"secrets":{"token":"<flex-token>"},"settings":{"queryId":"<flex-query-id>"},"expiresOn":"2026-12-15"}'
    ```
    `GET` on the same URL shows a masked token, the expiry date, `daysUntilExpiry`, `expiresSoon` (14 days or less) and `expired`. `DELETE` removes them. An account with missing or expired credentials isn't synced.
 3. **Scheduled sync** (on by default): every day at 06:00 UTC, all accounts with valid credentials are synced over the last 7 days. Already-stored records are skipped. Settings: `SYNC_SCHEDULE_ENABLED`, `SYNC_SCHEDULE_CRON` (Spring cron, e.g. `0 0 6 * * *`), `SYNC_SCHEDULE_ZONE`, `SYNC_LOOKBACK_DAYS`.

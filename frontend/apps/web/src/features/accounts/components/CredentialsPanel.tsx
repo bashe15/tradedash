@@ -1,4 +1,13 @@
-import { formatDate, formatDateTime, useCredentials, useDeleteCredentials, useSaveCredentials, type BrokerAccount } from "@tradedash/core";
+import {
+  formatDate,
+  formatDateTime,
+  useBroker,
+  useCredentials,
+  useDeleteCredentials,
+  useSaveCredentials,
+  type Broker,
+  type BrokerAccount,
+} from "@tradedash/core";
 import { KeyRound } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { Badge } from "../../../shared/ui/badge";
@@ -6,37 +15,52 @@ import { Button } from "../../../shared/ui/button";
 import { Input, Label } from "../../../shared/ui/form";
 import { ErrorBox, Spinner } from "../../../shared/ui/states";
 
-/** Shows the masked stored token and lets the user replace or remove it. The token is never read back. */
+/**
+ * Shows the masked stored secrets and lets the user replace or remove them. Secrets are never read back.
+ * The fields come from the broker's description (GET /api/brokers), so this works for every broker.
+ */
 export function CredentialsPanel({ account }: { account: BrokerAccount }) {
   const creds = useCredentials(account.id);
+  const broker = useBroker(account.brokerType);
   const [editing, setEditing] = useState(false);
 
-  if (creds.isPending) return <Spinner />;
+  if (creds.isPending || !broker) return <Spinner />;
   if (creds.isError) return <ErrorBox error={creds.error} />;
 
   if (!creds.data || editing) {
-    return <CredentialsForm account={account} onDone={() => setEditing(false)} canCancel={!!creds.data} />;
+    return <CredentialsForm account={account} broker={broker} onDone={() => setEditing(false)} canCancel={!!creds.data} />;
   }
 
   const c = creds.data;
+  const label = (key: string) => broker.credentialFields.find((f) => f.key === key)?.label ?? key;
   return (
     <div className="space-y-2 text-sm">
       <div className="flex flex-wrap items-center gap-2">
         <KeyRound className="size-4 text-slate-400" aria-hidden />
-        <span className="font-mono">{c.tokenHint}</span>
-        {c.queryId && <span className="text-slate-500">Query {c.queryId}</span>}
+        {Object.entries(c.secretHints).map(([key, hint]) => (
+          <span key={key} title={label(key)} className="font-mono">
+            {hint}
+          </span>
+        ))}
+        {Object.entries(c.settings).map(([key, value]) => (
+          <span key={key} className="text-slate-500">
+            {label(key)} {value}
+          </span>
+        ))}
         {c.expired ? (
           <Badge tone="bad">Expired</Badge>
+        ) : c.expiresOn == null ? (
+          <Badge tone="good">Saved</Badge>
         ) : c.expiresSoon ? (
           <Badge tone="warn">Expires in {c.daysUntilExpiry} days</Badge>
         ) : (
-          <Badge tone="good">Valid until {formatDate(c.tokenExpiresOn)}</Badge>
+          <Badge tone="good">Valid until {formatDate(c.expiresOn)}</Badge>
         )}
       </div>
       <p className="text-xs text-slate-500">Updated {formatDateTime(c.updatedAt)}</p>
       <div className="flex gap-2">
         <Button variant="outline" size="sm" onClick={() => setEditing(true)}>
-          Replace token
+          Replace credentials
         </Button>
         <DeleteCredentialsButton accountId={account.id} />
       </div>
@@ -57,7 +81,7 @@ function DeleteCredentialsButton({ accountId }: { accountId: string }) {
   return (
     <span className="flex items-center gap-2">
       <Button variant="destructive" size="sm" disabled={del.isPending} onClick={() => del.mutate()}>
-        Remove token
+        Remove credentials
       </Button>
       <Button variant="ghost" size="sm" onClick={() => setConfirming(false)}>
         Cancel
@@ -66,20 +90,35 @@ function DeleteCredentialsButton({ accountId }: { accountId: string }) {
   );
 }
 
-function CredentialsForm({ account, onDone, canCancel }: { account: BrokerAccount; onDone: () => void; canCancel: boolean }) {
+function CredentialsForm({
+  account,
+  broker,
+  onDone,
+  canCancel,
+}: {
+  account: BrokerAccount;
+  broker: Broker;
+  onDone: () => void;
+  canCancel: boolean;
+}) {
   const save = useSaveCredentials(account.id);
-  const [token, setToken] = useState("");
-  const [queryId, setQueryId] = useState("");
+  const [values, setValues] = useState<Record<string, string>>({});
   const [expiresOn, setExpiresOn] = useState("");
-  const isIbkr = account.brokerType === "IBKR";
 
   function submit(e: FormEvent) {
     e.preventDefault();
+    const pick = (secret: boolean) =>
+      Object.fromEntries(
+        broker.credentialFields
+          .filter((f) => f.secret === secret)
+          .map((f) => [f.key, (values[f.key] ?? "").trim()] as const)
+          .filter(([, v]) => v !== ""),
+      );
     save.mutate(
-      { token: token.trim(), queryId: queryId.trim() || undefined, tokenExpiresOn: expiresOn },
+      { secrets: pick(true), settings: pick(false), expiresOn: expiresOn || null },
       {
         onSuccess: () => {
-          setToken("");
+          setValues({});
           onDone();
         },
       },
@@ -89,22 +128,28 @@ function CredentialsForm({ account, onDone, canCancel }: { account: BrokerAccoun
   return (
     <form onSubmit={submit} className="space-y-3">
       <div className="grid gap-3 sm:grid-cols-3">
-        <div>
-          <Label htmlFor={`tok-${account.id}`}>{isIbkr ? "Flex token" : "API token"}</Label>
-          <Input id={`tok-${account.id}`} type="password" autoComplete="off" required value={token} onChange={(e) => setToken(e.target.value)} />
-        </div>
-        {isIbkr && (
-          <div>
-            <Label htmlFor={`qid-${account.id}`}>Activity Flex Query ID</Label>
-            <Input id={`qid-${account.id}`} required maxLength={64} inputMode="numeric" value={queryId} onChange={(e) => setQueryId(e.target.value)} />
+        {broker.credentialFields.map((f) => (
+          <div key={f.key}>
+            <Label htmlFor={`${f.key}-${account.id}`}>{f.label}</Label>
+            <Input
+              id={`${f.key}-${account.id}`}
+              type={f.secret ? "password" : "text"}
+              autoComplete="off"
+              required={f.required}
+              maxLength={f.maxLength}
+              value={values[f.key] ?? ""}
+              onChange={(e) => setValues((v) => ({ ...v, [f.key]: e.target.value }))}
+            />
+            {f.help && <p className="mt-1 text-xs text-slate-500">{f.help}</p>}
           </div>
-        )}
+        ))}
         <div>
-          <Label htmlFor={`exp-${account.id}`}>Token expires on</Label>
-          <Input id={`exp-${account.id}`} type="date" required value={expiresOn} onChange={(e) => setExpiresOn(e.target.value)} />
+          <Label htmlFor={`exp-${account.id}`}>Expires on{broker.expiryRequired ? "" : " (optional)"}</Label>
+          <Input id={`exp-${account.id}`} type="date" required={broker.expiryRequired} value={expiresOn} onChange={(e) => setExpiresOn(e.target.value)} />
+          {broker.expiryHelp && <p className="mt-1 text-xs text-slate-500">{broker.expiryHelp}</p>}
         </div>
       </div>
-      <p className="text-xs text-slate-500">The token is encrypted on the server and never shown again.</p>
+      <p className="text-xs text-slate-500">Secrets are encrypted on the server and never shown again.</p>
       <div className="flex gap-2">
         <Button type="submit" size="sm" disabled={save.isPending}>
           Save credentials

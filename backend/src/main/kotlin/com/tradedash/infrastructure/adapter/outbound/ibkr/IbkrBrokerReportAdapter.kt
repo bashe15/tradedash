@@ -6,6 +6,7 @@ import com.tradedash.application.port.outbound.BrokerReport
 import com.tradedash.application.port.outbound.BrokerReportPort
 import com.tradedash.domain.model.BrokerAccount
 import com.tradedash.domain.model.BrokerCredentials
+import com.tradedash.domain.model.IbkrFields
 import com.tradedash.domain.valueobject.BrokerType
 import com.tradedash.domain.valueobject.DateRange
 import kotlinx.coroutines.Dispatchers
@@ -35,8 +36,8 @@ class IbkrBrokerReportAdapter(
 
     override suspend fun fetchReport(account: BrokerAccount, credentials: BrokerCredentials, range: DateRange?): BrokerReport {
         val flex = FlexCredentials(
-            token = credentials.token.value,
-            queryId = requireNotNull(credentials.queryId) { "IBKR credentials for account ${account.id} have no Flex Query ID" },
+            token = credentials.secret(IbkrFields.TOKEN).value,
+            queryId = requireNotNull(credentials.setting(IbkrFields.QUERY_ID)) { "IBKR credentials for account ${account.id} have no Flex Query ID" },
         )
         val lastCompleteDay = LocalDate.now(clock.withZone(props.zone)).minusDays(1)
         val windows: List<Pair<LocalDate, LocalDate>?> = range?.let { dateWindows(it, props.zone, lastCompleteDay) } ?: listOf(null)
