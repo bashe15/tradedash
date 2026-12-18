@@ -55,7 +55,12 @@ tradedash/
 ### B. Trading 212 (Public API)
 1. Open **Trading 212** $\rightarrow$ **Settings** $\rightarrow$ **API (Beta)**.
 2. Generate a new API key pair with read permissions for **History (Orders, Dividends, Transactions)** and **Account Data**.
-3. Copy both the **API Key** and **API Secret**.
+3. Copy both the **API Key** and **API Secret** (the secret is shown only once).
+4. In TradeDash open **Accounts**, register a **Trading 212** account, and paste the key and secret in its credentials panel. They don't expire, so there is no expiry date. They are stored AES-256-GCM encrypted in the database; never put them in `.env`.
+5. Press **Sync**. Trading 212 rate-limits its history endpoints (about one page of 50 records every 10 s per endpoint), so a first full-history sync of a large account can take several minutes; later scheduled syncs only re-fetch the lookback window.
+6. A practice (demo) key needs `TRADING212_BASE_URL=https://demo.trading212.com`; a key used against the wrong environment is rejected with 401. The setting is app-wide, not per account.
+
+If a sync fails, the account's sync history shows why: 401 means the key/secret or environment is wrong, 403 names the API permission to enable on the key.
 
 ---
 
@@ -79,11 +84,8 @@ BASE_REPORTING_CURRENCY=EUR
 # --- Broker credentials (token, query ID) are stored in the DB, encrypted with this key ---
 CREDENTIALS_ENCRYPTION_KEY=   # openssl rand -base64 32
 
-# --- Trading 212 Credentials ---
-T212_ENABLED=true
-T212_ENVIRONMENT=live          # 'live' or 'demo'
-T212_API_KEY=your_t212_api_key_here
-T212_API_SECRET=your_t212_api_secret_here
+# --- Trading 212 (API key and secret are stored per account in the DB, not here) ---
+TRADING212_BASE_URL=https://live.trading212.com   # or https://demo.trading212.com for a practice account
 ```
 
 *(Note: Never commit `.env` to Git. Ensure `.env` is listed in root `.gitignore`, `backend/.dockerignore`, and `frontend/.dockerignore`.)*

@@ -24,3 +24,6 @@ tradedash:
   ibkr:
     timezone: "$IBKR_TIMEZONE:America/New_York"
     include-forex-conversions: "$IBKR_INCLUDE_FOREX:false"
+  trading212:
+    # https://live.trading212.com (real money) or https://demo.trading212.com (practice); keys only work on their own
+    base-url: "$TRADING212_BASE_URL:https://live.trading212.com"

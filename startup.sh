@@ -117,10 +117,8 @@ BASE_CURRENCY=EUR
 IBKR_FLEX_TOKEN=your_ibkr_flex_token_here
 IBKR_FLEX_QUERY_ID=your_ibkr_query_id_here
 
-# Trading 212 Public API
-T212_API_KEY=your_t212_api_key_here
-T212_API_SECRET=your_t212_api_secret_here
-T212_ENVIRONMENT=live
+# Trading 212 Public API (key and secret are saved per account on the Accounts page)
+TRADING212_BASE_URL=https://live.trading212.com
 
 # Frontend Configuration
 FRONTEND_PORT=3000

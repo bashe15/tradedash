@@ -43,10 +43,7 @@ services:
       SYNC_SCHEDULE_CRON: ${SYNC_SCHEDULE_CRON:-0 0 6 * * *}
       SYNC_SCHEDULE_ZONE: ${SYNC_SCHEDULE_ZONE:-UTC}
       SYNC_LOOKBACK_DAYS: ${SYNC_LOOKBACK_DAYS:-7}
-      T212_ENABLED: ${T212_ENABLED:-false}
-      T212_ENVIRONMENT: ${T212_ENVIRONMENT:-live}
-      T212_API_KEY: ${T212_API_KEY:-}
-      T212_API_SECRET: ${T212_API_SECRET:-}
+      TRADING212_BASE_URL: ${TRADING212_BASE_URL:-https://live.trading212.com}
     ports:
       - "8080:8080"   # direct API access for Swagger/Postman; the browser goes through the frontend's /api proxy
     networks: [tradedash-net]

@@ -2,6 +2,7 @@ package com.tradedash.infrastructure.config
 
 import com.tradedash.infrastructure.adapter.inbound.scheduler.SyncScheduleProperties
 import com.tradedash.infrastructure.adapter.outbound.ibkr.IbkrProperties
+import com.tradedash.infrastructure.adapter.outbound.trading212.Trading212Properties
 import com.tradedash.infrastructure.security.SecurityProperties
 import io.ktor.server.config.ApplicationConfig
 
@@ -13,6 +14,7 @@ data class AppConfig(
     val security: SecurityProperties,
     val schedule: SyncScheduleProperties = SyncScheduleProperties(),
     val ibkr: IbkrProperties = IbkrProperties(),
+    val trading212: Trading212Properties = Trading212Properties(),
 ) {
     companion object {
         fun from(config: ApplicationConfig): AppConfig {
@@ -45,6 +47,9 @@ data class AppConfig(
                         includeForexConversions = string("tradedash.ibkr.include-forex-conversions")?.toBooleanStrict()
                             ?: d.includeForexConversions,
                     )
+                },
+                trading212 = Trading212Properties().let { d ->
+                    d.copy(baseUrl = string("tradedash.trading212.base-url") ?: d.baseUrl)
                 },
             )
         }

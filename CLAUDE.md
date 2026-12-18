@@ -1,6 +1,6 @@
 # TradeDash
 
-Personal trading analytics: imports broker activity (IBKR Flex today, Trading 212 planned) into PostgreSQL, matches trades FIFO, serves stats over a REST API, and shows them in a React dashboard.
+Personal trading analytics: imports broker activity (IBKR Flex and Trading 212) into PostgreSQL, matches trades FIFO, serves stats over a REST API, and shows them in a React dashboard.
 
 - `backend/`: Kotlin 2.3, JVM 21, **Ktor 3 + Koin + Exposed (R2DBC) + Flyway**. Read `backend/Claude.md` for architecture rules.
 - `frontend/`: React + Vite SPA in a pnpm/Turborepo workspace (`packages/core` shared API client and hooks, `apps/web` UI). Read `frontend/CLAUDE.md`.

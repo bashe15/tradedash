@@ -1,0 +1,56 @@
+{
+  "items": [
+    {
+      "id": 30000000003,
+      "ticker": "SAPd_EQ",
+      "type": "MARKET",
+      "status": "FILLED",
+      "fillType": "TOTV",
+      "orderedQuantity": -1.5,
+      "filledQuantity": -1.5,
+      "fillPrice": 250.40,
+      "filledValue": 375.60,
+      "dateCreated": "2024-11-05T08:00:00.000Z",
+      "dateExecuted": "2024-11-05T08:00:01.000Z",
+      "dateModified": "2024-11-05T08:00:01.000Z",
+      "executor": "API",
+      "timeValidity": "DAY",
+      "taxes": [ { "fillId": null, "name": "FINRA_FEE", "quantity": -0.02, "timeCharged": "2024-11-05T08:00:01.000Z" } ]
+    },
+    {
+      "id": 30000000002,
+      "fillId": null,
+      "ticker": "MSFT_US_EQ",
+      "type": "LIMIT",
+      "status": "CANCELLED",
+      "orderedQuantity": -1,
+      "filledQuantity": 0,
+      "fillPrice": null,
+      "limitPrice": 500,
+      "dateCreated": "2024-11-04T16:00:00.000Z",
+      "dateModified": "2024-11-04T20:00:00.000Z",
+      "taxes": []
+    },
+    {
+      "id": 30000000001,
+      "fillId": 31000000001,
+      "ticker": "MSFT_US_EQ",
+      "type": "MARKET",
+      "status": "FILLED",
+      "fillType": "TOTV",
+      "orderedQuantity": 2,
+      "filledQuantity": 2,
+      "fillPrice": 410.25,
+      "filledValue": 820.50,
+      "fillCost": 820.50,
+      "dateCreated": "2024-11-04T15:00:00.000Z",
+      "dateExecuted": "2024-11-04T15:00:02.000Z",
+      "dateModified": "2024-11-04T15:00:02.000Z",
+      "executor": "WEB",
+      "timeValidity": "DAY",
+      "parentOrder": 0,
+      "taxes": [ { "fillId": "31000000001", "name": "CURRENCY_CONVERSION_FEE", "quantity": -1.13, "timeCharged": "2024-11-04T15:00:02.000Z" } ]
+    }
+  ],
+  "nextPagePath": null
+}

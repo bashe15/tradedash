@@ -1,0 +1,58 @@
+{
+  "items": [
+    {
+      "order": {
+        "id": 40000000004,
+        "strategy": "QUANTITY",
+        "type": "MARKET",
+        "ticker": "AAPL_US_EQ",
+        "quantity": -4,
+        "filledQuantity": -4,
+        "status": "FILLED",
+        "currency": "USD",
+        "side": "SELL",
+        "extendedHours": false,
+        "initiatedFrom": "WEB",
+        "createdAt": "2025-03-10T14:30:00.000Z",
+        "instrument": { "ticker": "AAPL_US_EQ", "name": "Apple", "isin": "US0378331005", "currency": "USD" },
+        "someFutureField": { "nested": true }
+      },
+      "fill": {
+        "id": 50000000004,
+        "quantity": -4,
+        "price": 230.10,
+        "type": "TRADE",
+        "tradingMethod": "TOTV",
+        "filledAt": "2025-03-10T14:30:01.123Z",
+        "walletImpact": {
+          "currency": "EUR",
+          "netValue": 849.76,
+          "realisedProfitLoss": 160.91,
+          "fxRate": 1.0815,
+          "taxes": [
+            { "name": "CURRENCY_CONVERSION_FEE", "quantity": 1.28, "currency": "EUR", "chargedAt": "2025-03-10T14:30:01.123Z" }
+          ]
+        }
+      }
+    },
+    {
+      "order": {
+        "id": 40000000003,
+        "strategy": "QUANTITY",
+        "type": "LIMIT",
+        "ticker": "AAPL_US_EQ",
+        "quantity": 5,
+        "filledQuantity": 0,
+        "limitPrice": 150.00,
+        "status": "CANCELLED",
+        "currency": "USD",
+        "side": "BUY",
+        "initiatedFrom": "WEB",
+        "createdAt": "2025-02-20T10:00:00.000Z",
+        "instrument": { "ticker": "AAPL_US_EQ", "name": "Apple", "isin": "US0378331005", "currency": "USD" }
+      },
+      "fill": null
+    }
+  ],
+  "nextPagePath": "/api/v0/equity/history/orders?limit=50&cursor=40000000003"
+}

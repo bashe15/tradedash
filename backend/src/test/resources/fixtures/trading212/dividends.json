@@ -1,0 +1,27 @@
+{
+  "items": [
+    {
+      "ticker": "AAPL_US_EQ",
+      "reference": "DIV-REF-0002",
+      "quantity": 10,
+      "amount": 1.87,
+      "grossAmountPerShare": 0.25,
+      "amountInEuro": 1.87,
+      "paidOn": "2025-02-14T12:00:00.000Z",
+      "type": "ORDINARY",
+      "currency": "EUR",
+      "tickerCurrency": "USD"
+    },
+    {
+      "ticker": "VUSAl_EQ",
+      "reference": "DIV-REF-0001",
+      "quantity": 3,
+      "amount": 0.52,
+      "grossAmountPerShare": 0.2,
+      "amountInEuro": 0.52,
+      "paidOn": "2025-01-02T10:00:00.000Z",
+      "type": "ORDINARY"
+    }
+  ],
+  "nextPagePath": null
+}

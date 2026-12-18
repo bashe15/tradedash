@@ -1,0 +1,6 @@
+{
+  "id": 10000001,
+  "currency": "EUR",
+  "totalValue": 1000.00,
+  "cash": { "availableToTrade": 100.00, "reservedForOrders": 0, "inPies": 0 }
+}

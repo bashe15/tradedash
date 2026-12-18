@@ -100,10 +100,11 @@ backend/
   - Live: `https://live.trading212.com/api/v0`
   - Demo: `https://demo.trading212.com/api/v0`
 - **Authentication**: HTTP Basic Auth header: `Authorization: Basic Base64("{API_KEY}:{API_SECRET}")`.
-- **Ingestion Strategy**:
-  - Prefer historical CSV export requests (`POST /equity/history/exports` $\rightarrow$ poll `GET /equity/history/exports` $\rightarrow$ download CSV) for bulk backfills, or paginate `/equity/history/orders`, `/equity/history/dividends`, and `/equity/history/transactions`.
-  - Implement rate-limit handling (HTTP `429` retry with backoff using `Retry-After` / `x-ratelimit-reset` headers when present, plus conservative client-side throttling).
-  - Normalize Trading 212 action types (`Market buy`, `Limit sell`, `Dividend (Dividend)`, etc.) and use T212's unique order/transaction ID as the idempotency key.
+- **Implementation** (`infrastructure/adapter/outbound/trading212/`, Koin `trading212Module`): `Trading212BrokerReportAdapter` reads the account's `apiKey`/`apiSecret` (encrypted in the database, `Trading212Fields`), and pages `GET /api/v0/equity/history/orders`, `/api/v0/history/dividends` and `/api/v0/history/transactions` (`limit=50`, cursor via `nextPagePath`, only followed when it is a path on the same endpoint) in parallel. With a date range, paging stops after the first page entirely older than the range (history is newest first). The account currency (`/equity/account/summary`, fallback `/account/info`) and the instrument list (`/equity/metadata/instruments`) are only fetched when items don't name their currency.
+- **Host**: `TRADING212_BASE_URL` (`tradedash.trading212.base-url`, default `https://live.trading212.com`; demo keys need `https://demo.trading212.com`).
+- **Rate limits**: `Trading212RateLimiter` (one per app) spaces calls per endpoint (history 10 s, account summary 5 s, account info 30 s, instruments 50 s); `Trading212Client` retries 429 at `Retry-After` / `x-ratelimit-reset`, 408/5xx/network errors with backoff, at most `maxAttempts` (5) with each wait capped at 70 s. 401/403/404 fail at once with a `Trading212Exception` saying what to change (new key, which permission). Redirects are not followed; messages never contain the key, secret, header or a response body.
+- **Mapping** (`Trading212JsonParser` + `Trading212ActivityMapper`, KDoc lists the assumptions): both the current `{order, fill}` and the legacy flat order shape; numbers read from the JSON text into `BigDecimal`; only filled items; sells may be negative, quantity made positive; `AAPL_US_EQ` -> `AAPL`, `VUSAl_EQ` -> `VUSA`; GBX -> GBP; fee = |sum of taxes| converted to the trade currency with `walletImpact.fxRate` (direction reconciled against `netValue`), which is also passed as `fxRateToBase` when the T212 account currency is the TradeDash base currency. Idempotency keys: `fill-<id>` / `order-<id>`, `dividend-<reference>`, `tx-<reference>`.
+- Fixtures: `src/test/resources/fixtures/trading212/`.
 
 ---
 

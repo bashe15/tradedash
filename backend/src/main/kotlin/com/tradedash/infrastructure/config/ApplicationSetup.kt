@@ -41,7 +41,7 @@ import org.slf4j.event.Level
  * Builds the whole application: migrations, dependency injection, HTTP plugins, routes and the scheduler.
  * [brokers] replaces the broker adapter modules (tests pass fakes).
  */
-fun Application.configureApplication(config: AppConfig, brokers: List<Module> = listOf(ibkrModule)) {
+fun Application.configureApplication(config: AppConfig, brokers: List<Module> = defaultBrokerModules) {
     migrateDatabase(config.database)
 
     // An isolated Koin container per application: closed (pool, HTTP client) when the application stops.
