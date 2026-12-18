@@ -1,6 +1,6 @@
 # TradeDash
 
-Personal trading analytics: imports broker activity (IBKR Flex today, Trading 212 planned) into PostgreSQL, matches trades FIFO, and serves stats over a REST API.
+Personal trading analytics: imports broker activity (IBKR Flex today, Trading 212 planned) into PostgreSQL, matches trades FIFO, serves stats over a REST API, and shows them in a React dashboard.
 
 - `backend/`: Kotlin 2.3, JVM 21, **Ktor 3 + Koin + Exposed (R2DBC) + Flyway**. Read `backend/Claude.md` for architecture rules.
 - `frontend/`: React + Vite SPA in a pnpm/Turborepo workspace (`packages/core` shared API client and hooks, `apps/web` UI). Read `frontend/CLAUDE.md`.
@@ -18,6 +18,12 @@ Personal trading analytics: imports broker activity (IBKR Flex today, Trading 21
 - `infrastructure/config/Modules.kt` is the only Koin wiring; `ApplicationSetup.kt` installs plugins and registers routes.
 - Schema: `backend/src/main/resources/db/migration/V<n>__*.sql` (Flyway owns the schema; Exposed never creates tables).
 
+## Frontend layout (`frontend/`, pnpm workspace + Turborepo, TypeScript strict)
+
+- `packages/core` (`@tradedash/core`, platform-agnostic, will be shared with React Native): `api/schema.d.ts` generated from `backend/openapi.yaml` by `pnpm gen:api`, `api/client.ts` (openapi-fetch + `unwrap` → `ApiError`), `api/types.ts` aliases, TanStack Query hooks in `hooks/` with keys in `hooks/keys.ts`, chart transformers, formatters. No `react-dom`, `window`, `document` or JSX here.
+- `apps/web`: React 19 + Vite + Tailwind, react-router routes in `src/app/App.tsx` (Dashboard, Trades, Accounts, lazy-loaded), code by feature in `src/features/{dashboard,trades,accounts,sync}`, shared UI in `src/shared`. Charts: lightweight-charts (time series), Recharts (bars).
+- `frontend/nginx.conf` serves the build and proxies `/api/` to `backend:8080`; Vite dev proxies `/api` to `localhost:8080` (`VITE_API_PROXY` to override).
+
 ## Commands
 
 ```bash
@@ -28,14 +34,21 @@ docker run --rm -e JAVA_TOOL_OPTIONS=-XX:UseSVE=0 -v "$PWD":/workspace -v traded
   -v /var/run/docker.sock:/var/run/docker.sock -e TESTCONTAINERS_HOST_OVERRIDE=host.docker.internal \
   -e TESTCONTAINERS_RYUK_DISABLED=true -w /workspace gradle:8.12-jdk21-alpine gradle test --no-daemon
 docker build -t tradedash-backend backend/
+# Frontend (from frontend/; corepack enable once):
+pnpm install && pnpm dev                # Vite on :5173
+pnpm gen:api && pnpm typecheck && pnpm build
+docker build -t tradedash-frontend frontend/
 ```
+
+Full stack: `bash ./startup.sh --build`, dashboard on http://localhost:3000. CI (`.github/workflows/ci.yml`) runs backend tests, the frontend type-drift check, typecheck, build and a compose smoke test on every PR; CD (`cd.yml`) publishes both images to ghcr.io on `main` and `v*.*.*` tags.
 
 Local JDK alternative: `cd backend && ./gradlew test` / `./gradlew run` (not `bootRun`, there is no Spring any more; it loads the root `.env` and targets the Docker postgres on localhost). IntelliJ: `.run/Backend (debug scheduler)` for debugging the sync scheduler coroutine.
 
 ## Rules
 
 - Never read, print or commit `.env`, `CREDENTIALS_ENCRYPTION_KEY`, IBKR Flex tokens or Trading 212 keys. Broker tokens live encrypted in the database (`PUT /api/accounts/{id}/credentials`), not in env vars.
-- Any REST change updates `backend/openapi.yaml` **and** the Postman collection in the same commit.
+- Any REST change updates `backend/openapi.yaml`, the Postman collection **and** the regenerated `frontend/packages/core/src/api/schema.d.ts` (`pnpm gen:api`) in the same commit. Never hand-write backend types in the frontend.
+- Never put secrets in `VITE_*` variables or frontend code: they end up in the public bundle.
 - Never edit an applied migration; add a new `V<n+1>__*.sql`.
 - Imports must be idempotent: `(broker, external_execution_id)` / `(broker, external_tx_id)` are unique.
 

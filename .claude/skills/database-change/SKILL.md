@@ -41,4 +41,11 @@ docker compose logs backend | grep -i flyway         # "Successfully applied 1 m
 docker compose exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "\d <table>"'
 ```
 
-If an endpoint's response shape changed, also follow the `add-endpoint` skill's contract step (openapi.yaml + Postman).
+## 5. Frontend impact
+
+A schema change usually reaches the UI through a DTO. If any request or response shape changed:
+
+1. Update `backend/openapi.yaml` and Postman (`add-endpoint` skill, step 5).
+2. In `frontend/`: `pnpm gen:api`, commit `packages/core/src/api/schema.d.ts`, then `pnpm typecheck`. Type errors point at every hook, transformer (`packages/core/src/transformers/charts.ts`) and component that uses the changed field.
+3. New numeric columns (`NUMERIC(28,10)`) arrive in JSON as strings: display them with the formatters in `packages/core/src/utils/format.ts`, never `parseFloat` for arithmetic on money.
+4. A renamed or removed field breaks old UI silently at runtime only if types weren't regenerated, which CI catches ("schema.d.ts is stale").

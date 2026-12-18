@@ -1,11 +1,19 @@
 ---
 name: run-locally
-description: Start, stop, rebuild or debug the TradeDash stack on a developer machine (docker compose, /health, logs, running the backend outside Docker). Use when asked to run the app, check it's up, or read backend logs.
+description: Start, stop, rebuild or debug the TradeDash stack on a developer machine (startup.sh / docker compose with postgres, backend and the nginx frontend, health checks, logs, backend via ./gradlew run and frontend via the Vite dev server). Use when asked to run the app or the dashboard, check it's up, or read backend or frontend logs.
 ---
 
 # Run TradeDash locally
 
-The stack is two containers from the root `docker-compose.yml`: `tradedash-postgres` (Postgres 16, `127.0.0.1:5432`) and `tradedash-backend` (Ktor, `localhost:8080`). There is no frontend container yet, so **don't use `./startup.sh`**: it refuses to start without `frontend/Dockerfile`.
+The stack is three containers from the root `docker-compose.yml`:
+
+| Container | What | Host port |
+|---|---|---|
+| `tradedash-postgres` | Postgres 16 | `127.0.0.1:5432` |
+| `tradedash-backend` | Ktor API | `8080` (Swagger, Postman, direct API calls) |
+| `tradedash-frontend` | nginx serving the React build, proxying `/api` to `backend:8080` | `${FRONTEND_PORT:-3000}` |
+
+The browser only talks to the frontend; `/api` goes through nginx on the same origin, so no CORS is involved in Docker.
 
 ## 1. Environment
 
@@ -20,21 +28,28 @@ Check the key is set without showing it: `grep -c '^CREDENTIALS_ENCRYPTION_KEY=.
 ## 2. Start and check health
 
 ```bash
-docker compose up --build -d          # or: docker compose up --build -d backend   (rebuild just the backend)
-docker compose ps                     # both services should be healthy
+bash ./startup.sh --build             # checks Docker and .env, builds, starts, waits for /health and the frontend
+# or plain compose:
+docker compose up --build -d          # rebuild one part: docker compose up --build -d backend   (or frontend)
+docker compose ps                     # all three healthy
 curl -s localhost:8080/health         # {"status":"UP","database":"UP"}; 503 + DOWN if Postgres isn't reachable
+curl -s localhost:3000/healthz        # ok (nginx itself, doesn't touch the backend)
+curl -s -o /dev/null -w '%{http_code}\n' localhost:3000/api/accounts   # 200: nginx reaches the backend; 502/504: it can't
 ```
 
-The backend container's own HEALTHCHECK greps `/health` for `"status":"UP"` (start period 40 s). Swagger UI: http://localhost:8080/swagger-ui.
+`startup.sh` isn't executable in git, so run it with `bash`. Other flags: `--logs`, `--recreate`, `--down`.
+
+Startup order is enforced by healthchecks: backend waits for Postgres, frontend waits for the backend (backend HEALTHCHECK greps `/health` for `"status":"UP"`, start period 40 s). Open http://localhost:3000 for the dashboard, http://localhost:8080/swagger-ui for the API.
 
 ## 3. Logs
 
 ```bash
 docker compose logs -f backend
 docker compose logs --since 10m backend | grep -E 'ERROR|WARN|IBKR|sync'
+docker compose logs -f frontend      # nginx access/error log: look for 502/504 on /api/
 ```
 
-`CallLogging` only logs `/api/*` calls. Startup runs Flyway first, so migration errors appear before Ktor starts.
+`CallLogging` only logs `/api/*` calls. Startup runs Flyway first, so migration errors appear before Ktor starts. Frontend errors that happen in the browser (failed queries, render errors) are in the browser devtools console, not in the container log; API failures surface there as `ApiError` with the problem's `detail`.
 
 ## Common startup failures
 
@@ -45,7 +60,11 @@ docker compose logs --since 10m backend | grep -E 'ERROR|WARN|IBKR|sync'
 | Flyway `Validate failed` / checksum mismatch | an applied migration was edited | revert the edit, add a new `V<n>` instead |
 | `password authentication failed` | `.env` password changed after the `pgdata` volume was created | restore the old password, or `docker compose down -v` (deletes all data, ask first) |
 | JVM `SIGILL` on Apple M4 | SVE bug in JDK 21 | already handled by `-XX:UseSVE=0` in the Dockerfile; add `JAVA_TOOL_OPTIONS=-XX:UseSVE=0` when running outside Docker |
-| Port 5432/8080 in use | another Postgres or app | stop it, or change the host port in compose |
+| Port 5432/8080/3000 in use | another app | stop it, or change the host port in compose / `FRONTEND_PORT` in `.env` |
+| `/api/...` returns 502 from port 3000 | backend down or restarting | `docker compose ps`, then backend logs; nginx re-resolves `backend` every 30 s, so it recovers on its own |
+| A sync from the UI fails after ~5 min with 504 | nginx `proxy_read_timeout 300s` | sync a shorter date range, or use `POST localhost:8080/api/sync` directly |
+| Frontend image build fails at `pnpm install --frozen-lockfile` | `package.json` changed without updating `pnpm-lock.yaml` | run `pnpm install` in `frontend/` and commit the lockfile |
+| Dashboard loads but data is stale after a code change | old image | `docker compose up --build -d frontend` |
 
 ## Backend outside Docker (faster iteration)
 
@@ -58,6 +77,19 @@ cd backend
 Stop the backend container first (`docker compose stop backend`): it holds port 8080 and runs its own scheduler. `-Dkotlinx.coroutines.debug` is set by the run task, so log thread names show the coroutine (`@broker-sync-scheduler#2`). `LOG_LEVEL_SCHEDULER=DEBUG` / `LOG_LEVEL_IBKR=DEBUG` log each scheduler cycle and every Flex request. IntelliJ: shared run configuration `.run/Backend (debug scheduler).run.xml` (Gradle `run`, cron every 5 minutes, both at DEBUG).
 
 `application.yaml` defaults point at `localhost:5432/tradedash`. Set `SYNC_SCHEDULE_ENABLED=false` if you don't want the 06:00 UTC scheduled sync to fire.
+
+## Frontend outside Docker (hot reload)
+
+```bash
+cd frontend
+corepack enable                      # once: provides the pnpm version pinned in package.json
+pnpm install
+pnpm dev                             # Vite on http://localhost:5173, proxies /api to http://localhost:8080
+```
+
+Point it at another backend with `VITE_API_PROXY=http://localhost:9090 pnpm dev`. The backend can be the Docker one or `./gradlew run`. Calling the backend from another origin directly needs it in `CORS_ALLOWED_ORIGINS` (default already allows `http://localhost:3000,http://localhost:5173`).
+
+After changing `backend/openapi.yaml`, run `pnpm gen:api` so `packages/core/src/api/schema.d.ts` and the TypeScript types match. Checks before committing: `pnpm typecheck && pnpm build`.
 
 ## Stop
 

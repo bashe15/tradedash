@@ -1,6 +1,6 @@
 ---
 name: ibkr-sync
-description: Run or troubleshoot an Interactive Brokers (IBKR) Flex sync in TradeDash (register account, store token with expiry, POST /api/sync or per-account sync, read sync-runs, fix Flex errors such as a query not set to XML, 1003, expired token). Use when importing IBKR data or when a sync FAILED or was skipped.
+description: Run or troubleshoot an Interactive Brokers (IBKR) Flex sync in TradeDash, from the web UI (Accounts page, Sync button) or the API (register account, store token with expiry, POST /api/sync, sync-runs), and fix Flex errors such as a query not set to XML, 1003 or an expired token. Use when importing IBKR data or when a sync FAILED or was skipped.
 ---
 
 # Run an IBKR sync
@@ -9,7 +9,20 @@ Prerequisite: the stack is up and `curl -s localhost:8080/health` says `UP` (see
 
 **Never ask for, echo, log or commit the Flex token.** The developer types it into the curl command or Postman's *Current value* themselves. API responses only ever show a masked hint (`****1234`).
 
-## 1. Account and credentials (once per account)
+## In the web UI (what a user does)
+
+Dashboard at http://localhost:3000 (Docker) or http://localhost:5173 (`pnpm dev`):
+
+1. **Accounts** page (`/accounts`, `apps/web/src/features/accounts/`): `RegisterAccountForm` adds the account (broker, alias, base currency). Each `AccountCard` has a `CredentialsPanel`: Flex token (password field, never shown again), Flex Query ID, and the token's expiry date. After saving, it shows only the masked hint and a badge: valid until, expires soon (14 days or less), or expired.
+2. **Sync all** button in the top bar on every page (`features/sync/components/SyncButton.tsx`, placed in `app/Layout.tsx`) calls `POST /api/sync` for all accounts and shows progress while the request waits (10-60 s). The result lists runs and skipped accounts with reasons.
+3. **Sync history** on each account card (`SyncHistory.tsx` inside `AccountCard`) shows each run's status, counts and `errorMessage`. That message is the first thing to read when a sync FAILED; the troubleshooting table below maps it to a fix.
+4. After a sync the hooks invalidate the `stats` and account queries, so Dashboard and Trades refetch on their own.
+
+Through Docker the request goes via nginx, which allows 300 s (`proxy_read_timeout`). For a multi-year backfill that could take longer, use the API directly on port 8080.
+
+## Through the API
+
+### 1. Account and credentials (once per account)
 
 ```bash
 # Register (skip if GET /api/accounts already lists it)
@@ -27,7 +40,7 @@ curl -s localhost:8080/api/accounts/<account-id>/credentials   # tokenHint, days
 
 The Flex query in IBKR Client Portal must be an **Activity Flex Query, Format XML**, covering exactly **one** account, with Trades (level of detail: Execution), Cash Transactions, Open Positions and Account Information. Full checklist: `SETUP.md` section 3A.
 
-## 2. Sync
+### 2. Sync
 
 Requests block until the sync finishes (usually 10-60 s). Dates are inclusive UTC days; omit the body to use the Flex query's own period.
 
@@ -44,7 +57,7 @@ curl -s 'localhost:8080/api/accounts/<account-id>/sync-runs?limit=5'
 
 Watch it: `docker compose logs -f backend | grep -E 'IBKR|sync'` (logs show the reference code and period, never the token).
 
-## 3. Troubleshooting
+## Troubleshooting
 
 | Symptom | Meaning | Fix |
 |---|---|---|
@@ -59,6 +72,8 @@ Watch it: `docker compose logs -f backend | grep -E 'IBKR|sync'` (logs show the 
 | `did not succeed after N attempts (last: ...1018/1019...)` | IBKR busy or rate-limited (1 req/s, 10/min, shared limiter) | wait a few minutes and retry; don't loop |
 | `Malformed (non-XML) response` | IBKR maintenance page / truncated body | transient, retry later |
 | error 1012 / 1015 / token invalid | token revoked, wrong, or IP-restricted | regenerate token, PUT again |
+| UI: sync fails with 504 after ~5 min | nginx proxy timeout on a long backfill | sync a shorter range, or call `localhost:8080/api/sync` directly |
+| UI: Sync shows "Network error" | backend down, or 502 from nginx | `docker compose ps`; see `run-locally` |
 | P&L missing for old positions | FIFO needs the full history | backfill with an explicit `from`/`to` covering the earliest trades |
 
 Code to read when the table doesn't cover it: `infrastructure/adapter/outbound/ibkr/IbkrFlexClient.kt` (request/poll/retry, `IbkrErrorCodes.RETRYABLE` in `IbkrFlexException.kt`), `FlexResponseParser.kt`, `IbkrBrokerReportAdapter.kt` (windows, one-account check), `application/usecase/SyncBrokerService.kt` and `SyncAllAccountsService.kt`.

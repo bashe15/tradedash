@@ -1,11 +1,11 @@
 ---
 name: security-review
-description: Security checklist for TradeDash changes (broker tokens and secrets, logging, BCrypt passwords, AES-GCM credential encryption, API responses, XML parsing, SQL, committed files). Use before committing, opening a PR or releasing, and whenever code touches credentials, users, logging or broker HTTP calls.
+description: Security checklist for TradeDash changes, backend and frontend (broker tokens and secrets, logging, BCrypt passwords, AES-GCM credential encryption, API responses, XML parsing, SQL, React token forms, VITE_ variables, nginx, CI secrets, committed files). Use before committing, opening a PR or releasing, and whenever code touches credentials, users, logging, broker HTTP calls, the credentials UI or workflows.
 ---
 
 # Security review
 
-Start from the diff: `git diff origin/main...HEAD` (or `git diff --staged`). Report each finding with `file:line`, why it matters, and a fix. Read `.env` never; check only that it is untracked.
+Start from the diff: `git diff origin/main...HEAD` (or `git diff --staged`). Sections 1-6 cover the backend, 7 the frontend, 8 CI/CD. Report each finding with `file:line`, why it matters, and a fix. Read `.env` never; check only that it is untracked.
 
 ## 1. Secrets never committed
 
@@ -46,6 +46,22 @@ Start from the diff: `git diff origin/main...HEAD` (or `git diff --staged`). Rep
 - [ ] CORS origins come from `CORS_ALLOWED_ORIGINS`; no `anyHost()`.
 - [ ] There is no authentication yet (all `/api` routes are open). Flag any change that makes the backend reachable beyond localhost/a private network, and any new endpoint that returns broker data, as needing auth first.
 - [ ] New dependencies are from Maven Central with pinned versions in `build.gradle.kts`.
+
+## 7. Frontend (`frontend/`)
+
+- [ ] No secret in a `VITE_*` variable or anywhere in `apps/web`/`packages/core` source: Vite inlines `import.meta.env.VITE_*` into the public JS bundle. Only non-secret settings such as `VITE_API_BASE_URL` / `VITE_API_PROXY`.
+- [ ] Token and secret inputs are `type="password" autoComplete="off"` (see `CredentialsPanel.tsx`), cleared after save, and never rendered back; the UI shows only `tokenHint`.
+- [ ] Secrets never go into React Query keys or cached data, `localStorage`/`sessionStorage`, the URL (filters live in the URL via `useStatsFilter`), `console.*`, or error messages. `useSaveCredentials` caches only the masked response.
+- [ ] No `dangerouslySetInnerHTML` or `innerHTML`; backend strings (`errorMessage`, `detail`, aliases) are rendered as text.
+- [ ] The API client stays same-origin (`configureApi({ baseUrl: "" })`) behind nginx/Vite; no hard-coded backend hosts or credentials in `client.ts`.
+- [ ] `frontend/.dockerignore` still excludes `**/.env` and `**/.env.*`; `pnpm install --frozen-lockfile` in the Dockerfile and CI, and new packages are well-known and pinned in `pnpm-lock.yaml` (review the lockfile diff).
+- [ ] `frontend/nginx.conf`: only `/api/` is proxied, to `backend:8080`; no directory listing or extra locations exposing files; long timeouts stay limited to `/api/`.
+
+## 8. CI/CD (`.github/workflows/`)
+
+- [ ] Workflows use only throwaway values (`POSTGRES_PASSWORD: ci-only-password`, a generated `CREDENTIALS_ENCRYPTION_KEY` masked with `::add-mask::`) and the built-in `GITHUB_TOKEN`. No real tokens or keys as workflow secrets or in logs.
+- [ ] `permissions:` stay minimal (`contents: read`; `packages: write` only on the publish job).
+- [ ] Workflows don't run untrusted PR code with write tokens (no `pull_request_target` with checkout of the PR head).
 
 ## Output
 
