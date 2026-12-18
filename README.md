@@ -10,6 +10,12 @@ Personal trading analytics. TradeDash imports broker activity (IBKR Flex today, 
 
 More detail: [SETUP.md](SETUP.md) (broker credentials, API walkthrough) and [Architecture.md](Architecture.md).
 
+## Backend architecture
+
+The backend is hexagonal: dependencies point inward, and adapters plug into ports. Routes and the sync scheduler call use-case interfaces; the domain imports no framework; Koin in `config/Modules.kt` is the only place that binds each adapter to its port.
+
+![Backend architecture: adapters call and implement ports, the domain imports nothing](docs/backend-architecture.svg)
+
 ## Prerequisites
 
 - **Docker** with Docker Compose v2 (needed in every setup, Postgres always runs in Docker)
