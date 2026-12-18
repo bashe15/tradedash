@@ -8,6 +8,8 @@ info:
     - There is no login yet: every endpoint is open. Keep the backend on localhost until authentication exists.
     - Errors use RFC 9457 problem details (`application/problem+json`), see `Problem`.
     - Secrets are write-only: passwords and broker tokens are accepted but never returned.
+    - Every response has an `X-Request-Id` header: the correlation ID printed on each backend log line for that request.
+      Send your own `X-Request-Id` (up to 128 letters, digits, `.`, `_`, `:` or `-`) to have it used instead of a new UUID.
 
     Typical first run: list the brokers and their credential fields (`GET /api/brokers`), register a broker account,
     save its credentials, then `POST /api/sync`.

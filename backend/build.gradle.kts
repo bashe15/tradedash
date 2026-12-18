@@ -28,6 +28,7 @@ dependencies {
     implementation("io.ktor:ktor-server-status-pages:$ktorVersion")
     implementation("io.ktor:ktor-server-cors:$ktorVersion")
     implementation("io.ktor:ktor-server-call-logging:$ktorVersion")
+    implementation("io.ktor:ktor-server-call-id:$ktorVersion")
     implementation("io.ktor:ktor-server-swagger:$ktorVersion")
     implementation("io.ktor:ktor-serialization-kotlinx-json:$ktorVersion")
 
@@ -53,6 +54,8 @@ dependencies {
     implementation("com.cronutils:cron-utils:9.2.1")
     implementation("org.apache.commons:commons-csv:1.12.0")
     implementation("ch.qos.logback:logback-classic:1.5.32")
+    // Keeps the MDC (correlation ID) across coroutine suspension points outside HTTP calls, e.g. the scheduler
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-slf4j:1.11.0")
 
     testImplementation(kotlin("test"))
     testImplementation("io.ktor:ktor-server-test-host:$ktorVersion")
