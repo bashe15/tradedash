@@ -1,6 +1,6 @@
 ---
 name: add-broker
-description: Add a new broker integration to TradeDash (e.g. Trading 212) as a BrokerReportPort adapter that reuses the IBKR import, normalization and dedupe flow, with its own Koin module, credentials handling, fixtures and tests. Use when integrating any broker other than IBKR.
+description: Add a new broker integration to TradeDash (e.g. Trading 212) as a BrokerReportPort adapter that reuses the IBKR import, normalization and dedupe flow, with its own Koin module, credentials handling, fixtures and tests, plus the frontend changes (account form, credentials panel, broker labels). Use when integrating any broker other than IBKR.
 ---
 
 # Add a broker
@@ -51,13 +51,24 @@ Add it to the default `brokers` list in **both** `appModules(...)` and `Applicat
 
 `BrokerCredentialsService.save` requires `queryId` only for IBKR. If the new broker needs a second secret (T212 has API key **and** secret), decide with the developer how to store it: either encode both in the encrypted token field, or add an encrypted column via a migration (`database-change` skill) and extend `SecretCipher` usage in `ExposedBrokerCredentialsRepository`. Never add a plaintext secret column. Update `SaveCredentialsRequest`, openapi.yaml and the Postman `3. Broker credentials` folder accordingly.
 
-## 5. Tests and fixtures
+## 5. Frontend (`frontend/`)
+
+The UI already lists `TRADING_212` but marks it as not syncable. For any broker:
+
+1. `pnpm gen:api` after changing `openapi.yaml`, so `BrokerType` and `SaveCredentialsRequest` in `packages/core/src/api/schema.d.ts` include the new value and fields. Commit the file.
+2. `apps/web/src/features/accounts/components/RegisterAccountForm.tsx`: add the `<option>` (or drop the "(sync not available yet)" note once the adapter ships).
+3. `apps/web/src/features/accounts/components/CredentialsPanel.tsx`: the form branches on `isIbkr` (Flex token + Query ID). Add the new broker's fields, e.g. T212 API key and secret, both `type="password" autoComplete="off"`, with labels saying where to find them. Never show a saved secret again; after saving show only `tokenHint`.
+4. Broker display names: `apps/web/src/shared/ui/FilterBar.tsx` maps `brokerType` to a label with a two-way ternary; replace it with a lookup that covers every `BrokerType`. Search for other `=== "IBKR"` checks: `grep -rn '"IBKR"' frontend/apps frontend/packages`.
+5. Nothing else changes: sync, stats and trades hooks in `@tradedash/core` are broker-agnostic.
+6. `pnpm typecheck && pnpm build`, then try it at http://localhost:3000/accounts.
+
+## 6. Tests and fixtures
 
 - Anonymized sample payloads in `backend/src/test/resources/fixtures/<broker>/` (no real account numbers, names or tokens).
 - Parser/mapper tests (model: `IbkrFlexStatementParserAndMapperTest`), client tests with a fake gateway (`IbkrFlexClientTest`), adapter test (`IbkrBrokerReportAdapterTest`).
 - End to end: extend `SyncEndToEndIntegrationTest` / `SyncApiIntegrationTest` by passing a fake module, e.g. `apiTest(brokers = listOf(module { single<BrokerReportPort> { fake } }))`, and assert a second sync inserts 0 rows.
 - Run the full suite (command in `CLAUDE.md`), then `docker build -t tradedash-backend backend/`.
 
-## 6. Docs
+## 7. Docs
 
-Update `SETUP.md` (how to get credentials), `.env.example` (non-secret settings with placeholder values), `backend/Claude.md` broker section, and the `ibkr-sync`-style troubleshooting if useful.
+Update `SETUP.md` and `README.md` (how to get credentials, and that the broker can be added on the Accounts page), `.env.example` (non-secret settings with placeholder values), `backend/Claude.md` broker section, and the `ibkr-sync`-style troubleshooting if useful.
