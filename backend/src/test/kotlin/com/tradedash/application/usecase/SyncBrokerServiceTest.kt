@@ -8,6 +8,7 @@ import com.tradedash.application.SyncAlreadyRunningException
 import com.tradedash.application.port.inbound.SyncBrokerCommand
 import com.tradedash.application.port.outbound.BrokerCashTransaction
 import com.tradedash.application.port.outbound.BrokerExecution
+import com.tradedash.application.port.outbound.BrokerPositionMark
 import com.tradedash.application.port.outbound.BrokerReport
 import com.tradedash.domain.model.BrokerAccount
 import com.tradedash.domain.model.CashTransactionType
@@ -26,6 +27,7 @@ import com.tradedash.support.InMemoryClosedTrades
 import com.tradedash.support.InMemoryCredentials
 import com.tradedash.support.credentials
 import com.tradedash.support.InMemoryExecutions
+import com.tradedash.support.InMemoryPositionMarks
 import com.tradedash.support.InMemorySyncRuns
 import com.tradedash.support.T0
 import com.tradedash.support.assertDecimal
@@ -54,9 +56,10 @@ class SyncBrokerServiceTest {
     private val clock = Clock.fixed(T0, ZoneOffset.UTC)
 
     private val creds = InMemoryCredentials()
+    private val marks = InMemoryPositionMarks()
     private val service = SyncBrokerService(
         accounts, listOf(ibkr), executions, cash, syncRuns, creds, fx,
-        RebuildClosedTradesService(accounts, executions, closedTrades), clock,
+        RebuildClosedTradesService(accounts, executions, closedTrades), clock, marks,
     )
 
     private fun report() = BrokerReport(
@@ -93,6 +96,26 @@ class SyncBrokerServiceTest {
 
         val trade = closedTrades.store.getValue(ACCOUNT).single()
         assertDecimal("88.2", trade.realizedPnlBase) // (1100-1000)*0.9 - 2*0.9
+    }
+
+    @Test fun `marks replace the stored ones only when the broker reports positions`() = runTest {
+        givenAccount()
+        service.sync(SyncBrokerCommand(ACCOUNT))
+        assertTrue(ACCOUNT !in marks.store, "no position data: nothing stored")
+
+        ibkr.report = { report().copy(positionMarks = listOf(BrokerPositionMark("sap", dec("210"), "USD", day(3)))) }
+        service.sync(SyncBrokerCommand(ACCOUNT))
+        val mark = marks.store.getValue(ACCOUNT).single()
+        assertEquals("SAP", mark.ticker.symbol)
+        assertDecimal("189", mark.markPriceBase) // 210 USD * 0.9
+
+        ibkr.report = { report() }
+        service.sync(SyncBrokerCommand(ACCOUNT))
+        assertEquals(1, marks.store.getValue(ACCOUNT).size, "kept when the report has no position data")
+
+        ibkr.report = { report().copy(positionMarks = emptyList()) }
+        service.sync(SyncBrokerCommand(ACCOUNT))
+        assertEquals(0, marks.store.getValue(ACCOUNT).size, "cleared when the account holds nothing")
     }
 
     @Test fun `re-running a sync is idempotent`() = runTest {

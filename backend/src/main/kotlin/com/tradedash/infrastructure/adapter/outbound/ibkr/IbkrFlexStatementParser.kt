@@ -11,11 +11,15 @@ data class IbkrFlexStatement(
     val baseCurrency: String?,
     val trades: List<Map<String, String>>,
     val cashTransactions: List<Map<String, String>>,
+    /** <OpenPosition> rows, or null when the query has no Open Positions section. */
+    val openPositions: List<Map<String, String>>? = null,
+    /** The statement's last day (<FlexStatement toDate=..>), the date open positions are reported for. */
+    val toDate: String? = null,
 )
 
 /**
  * Streaming (StAX) parser for Activity Flex statements. Flex data is attribute-based, so rows are kept as
- * attribute maps; sections/elements we don't use (OpenPositions, Lot, Order, ...) are skipped.
+ * attribute maps; sections/elements we don't use (Lot, Order, ...) are skipped.
  * Streaming keeps memory flat for multi-year statements and avoids data-binding quirks with mixed children.
  */
 class IbkrFlexStatementParser {
@@ -28,13 +32,19 @@ class IbkrFlexStatementParser {
             while (reader.hasNext()) {
                 when (reader.next()) {
                     START_ELEMENT -> when (reader.localName) {
-                        "FlexStatement" -> current = Builder(reader.attributeMap()["accountId"])
+                        "FlexStatement" -> reader.attributeMap().let { current = Builder(it["accountId"], it["toDate"]) }
                         "AccountInformation" -> current?.baseCurrency = reader.attributeMap()["currency"]
                         "Trade" -> current?.trades?.add(reader.attributeMap())
                         "CashTransaction" -> current?.cash?.add(reader.attributeMap())
+                        "OpenPositions" -> current?.hasOpenPositions = true
+                        "OpenPosition" -> current?.openPositions?.add(reader.attributeMap())
                     }
                     END_ELEMENT -> if (reader.localName == "FlexStatement") {
-                        current?.let { statements += IbkrFlexStatement(it.accountId, it.baseCurrency, it.trades, it.cash) }
+                        current?.let {
+                            statements += IbkrFlexStatement(
+                                it.accountId, it.baseCurrency, it.trades, it.cash, it.openPositions.takeIf { _ -> it.hasOpenPositions }, it.toDate,
+                            )
+                        }
                         current = null
                     }
                 }
@@ -47,9 +57,11 @@ class IbkrFlexStatementParser {
         return statements
     }
 
-    private class Builder(val accountId: String?) {
+    private class Builder(val accountId: String?, val toDate: String?) {
         var baseCurrency: String? = null
         val trades = mutableListOf<Map<String, String>>()
         val cash = mutableListOf<Map<String, String>>()
+        var hasOpenPositions = false
+        val openPositions = mutableListOf<Map<String, String>>()
     }
 }

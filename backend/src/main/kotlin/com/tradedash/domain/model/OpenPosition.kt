@@ -1,6 +1,7 @@
 package com.tradedash.domain.model
 
 import com.tradedash.domain.valueobject.AccountId
+import com.tradedash.domain.valueobject.AssetClass
 import com.tradedash.domain.valueobject.BrokerType
 import com.tradedash.domain.valueobject.Currency
 import com.tradedash.domain.valueobject.PositionDirection
@@ -13,6 +14,7 @@ data class OpenPosition(
     val accountId: AccountId,
     val broker: BrokerType,
     val ticker: Ticker,
+    val assetClass: AssetClass,
     val direction: PositionDirection,
     val quantity: BigDecimal,
     val avgEntryPriceBase: BigDecimal,

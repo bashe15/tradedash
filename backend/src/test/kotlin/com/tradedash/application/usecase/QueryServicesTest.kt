@@ -37,7 +37,7 @@ class QueryServicesTest {
     private val rebuild = RebuildClosedTradesService(accounts, executions, closedTrades)
     private val dashboard = GetDashboardMetricsService(accounts, closedTrades, cashTxs)
     private val trades = GetTradesService(accounts, closedTrades)
-    private val positions = GetOpenPositionsService(accounts, executions)
+    private val positions = GetOpenPositionsService(accounts, executions, com.tradedash.support.InMemoryPositionMarks())
 
     private suspend fun seededAccount() = register.register(RegisterBrokerAccountCommand(BrokerType.IBKR, "  Main ", Currency.EUR)).also { acc ->
         executions.insertIfAbsent(listOf(
@@ -83,7 +83,7 @@ class QueryServicesTest {
 
     @Test fun `open positions are the remaining lots`() = runTest {
         seededAccount()
-        val open = positions.getOpenPositions().associateBy { it.ticker.symbol }
+        val open = positions.getOpenPositions().map { it.position }.associateBy { it.ticker.symbol }
         assertDecimal("2", open.getValue("AAPL").quantity)
         assertEquals(PositionDirection.LONG, open.getValue("AAPL").direction)
         assertDecimal("150", open.getValue("MSFT").costBasisBase)

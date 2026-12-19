@@ -114,3 +114,13 @@ internal object UsersTable : Table("users") {
     val updatedAt = timestampWithTimeZone("updated_at")
     override val primaryKey = PrimaryKey(id)
 }
+
+internal object PositionMarksTable : Table("position_marks") {
+    val accountId = javaUUID("account_id")
+    val ticker = varchar("ticker", 32)
+    val markPrice = decimal("mark_price", 28, 10)
+    val currency = varchar("currency", 3)
+    val markPriceBase = decimal("mark_price_base", 28, 10)
+    val markedAt = timestampWithTimeZone("marked_at")
+    override val primaryKey = PrimaryKey(accountId, ticker)
+}

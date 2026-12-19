@@ -117,3 +117,11 @@ class FakePasswordHasher : com.tradedash.application.port.outbound.PasswordHashe
     override suspend fun hash(password: String) = com.tradedash.domain.model.PasswordHash("hashed:$password")
     override suspend fun matches(password: String, hash: com.tradedash.domain.model.PasswordHash) = hash.value == "hashed:$password"
 }
+
+class InMemoryPositionMarks : com.tradedash.application.port.outbound.PositionMarkRepositoryPort {
+    val store = linkedMapOf<AccountId, List<com.tradedash.domain.model.PositionMark>>()
+    override suspend fun replaceForAccount(accountId: AccountId, marks: List<com.tradedash.domain.model.PositionMark>) {
+        store[accountId] = marks
+    }
+    override suspend fun findByAccounts(accountIds: Collection<AccountId>) = accountIds.flatMap { store[it].orEmpty() }
+}

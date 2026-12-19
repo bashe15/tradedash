@@ -43,7 +43,7 @@ tradedash/
 2. Create a new **Activity Flex Query** (XML format) including:
    * *Trades* (Executions / Trade Confirmations)
    * *Cash Transactions* (Dividends, Withholding Tax, Deposits/Withdrawals)
-   * *Open Positions*
+   * *Open Positions* (level of detail: Summary; gives the mark prices for the Holdings page: current price, market value, unrealized P/L)
    * *Account Information* (lets TradeDash detect your IBKR base currency and reuse IBKR's FX rates)
    * Trades **level of detail: Execution** (Order / Closed Lot rows are ignored)
    * Delivery configuration: **Date format `yyyyMMdd`**, **Time format `HHmmss`**, separator `;` (ISO `yyyy-MM-dd` / `HH:mm:ss` also work)

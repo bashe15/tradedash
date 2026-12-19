@@ -20,9 +20,26 @@ class IbkrFlexStatementParserAndMapperTest {
     @Test fun `parser extracts account, base currency and raw rows only`() {
         assertEquals("U0000001", statement.accountId)
         assertEquals("EUR", statement.baseCurrency)
-        assertEquals(7, statement.trades.size) // <Lot> and <OpenPosition> are ignored
+        assertEquals(7, statement.trades.size) // <Lot> rows are ignored
+        assertEquals(1, statement.openPositions?.size)
         assertEquals(8, statement.cashTransactions.size)
         assertTrue("isin" !in statement.cashTransactions[2]) // blank attributes dropped
+    }
+
+    @Test fun `maps open positions to mark prices`() {
+        val mark = mapper.map(statement, Currency.EUR).positionMarks!!.single()
+        assertEquals("AAPL", mark.symbol)
+        assertDecimal("245", mark.markPrice)
+        assertEquals("USD", mark.currency)
+        // No reportDate on the row: the statement's toDate (20250131) in the IBKR zone.
+        assertEquals(Instant.parse("2025-01-31T05:00:00Z"), mark.markedAt)
+    }
+
+    @Test fun `a query without an Open Positions section reports no marks`() {
+        val xml = fixture("activity-statement.xml").replace(Regex("<OpenPositions>.*?</OpenPositions>", RegexOption.DOT_MATCHES_ALL), "")
+        val noSection = IbkrFlexStatementParser().parse(xml).single()
+        assertNull(noSection.openPositions)
+        assertNull(mapper.map(noSection, Currency.EUR).positionMarks)
     }
 
     @Test fun `maps executions`() {

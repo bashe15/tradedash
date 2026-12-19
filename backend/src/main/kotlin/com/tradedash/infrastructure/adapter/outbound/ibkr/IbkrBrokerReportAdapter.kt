@@ -2,6 +2,7 @@ package com.tradedash.infrastructure.adapter.outbound.ibkr
 
 import com.tradedash.application.port.outbound.BrokerCashTransaction
 import com.tradedash.application.port.outbound.BrokerExecution
+import com.tradedash.application.port.outbound.BrokerPositionMark
 import com.tradedash.application.port.outbound.BrokerReport
 import com.tradedash.application.port.outbound.BrokerReportPort
 import com.tradedash.domain.model.BrokerAccount
@@ -47,6 +48,7 @@ class IbkrBrokerReportAdapter(
         }
         val executions = LinkedHashMap<String, BrokerExecution>()
         val cash = LinkedHashMap<String, BrokerCashTransaction>()
+        var marks: List<BrokerPositionMark>? = null
 
         for (window in windows) {
             val xml = client.fetchStatement(flex, window?.first, window?.second)
@@ -57,6 +59,8 @@ class IbkrBrokerReportAdapter(
             results.forEach { result ->
                 result.executions.forEach { executions.putIfAbsent(it.externalId, it) }
                 result.cashTransactions.forEach { cash.putIfAbsent(it.externalId, it) }
+                // Open positions are a snapshot at the window's end: only the latest one says what is held now.
+                if (window == null || window.second == lastCompleteDay) result.positionMarks?.let { marks = it }
                 if (result.skipped.isNotEmpty()) {
                     log.info("IBKR: skipped {} rows, e.g. {}", result.skipped.size, result.skipped.take(10))
                 }
@@ -66,6 +70,7 @@ class IbkrBrokerReportAdapter(
         return BrokerReport(
             executions = executions.values.filter { range == null || it.executedAt in range },
             cashTransactions = cash.values.filter { range == null || it.settledAt in range },
+            positionMarks = marks,
         )
     }
 

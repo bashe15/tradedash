@@ -14,4 +14,5 @@ export {
 export { useSyncAccount, useSyncAll, useSyncRuns } from "./hooks/sync";
 export { useDashboard, usePositions, useTrades } from "./hooks/stats";
 export * from "./transformers/charts";
+export * from "./transformers/holdings";
 export * from "./utils/format";

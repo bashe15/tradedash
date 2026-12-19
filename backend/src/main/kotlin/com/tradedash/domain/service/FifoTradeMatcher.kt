@@ -139,6 +139,7 @@ class FifoTradeMatcher {
                 accountId = first.execution.accountId,
                 broker = first.execution.broker,
                 ticker = first.execution.ticker,
+                assetClass = first.execution.assetClass,
                 direction = first.direction,
                 quantity = quantity.toStorageScale(),
                 avgEntryPriceBase = value.safeDivide(units).toStorageScale(),

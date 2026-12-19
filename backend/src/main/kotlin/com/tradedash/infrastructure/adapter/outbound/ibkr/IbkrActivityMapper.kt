@@ -2,6 +2,7 @@ package com.tradedash.infrastructure.adapter.outbound.ibkr
 
 import com.tradedash.application.port.outbound.BrokerCashTransaction
 import com.tradedash.application.port.outbound.BrokerExecution
+import com.tradedash.application.port.outbound.BrokerPositionMark
 import com.tradedash.domain.model.CashTransactionType
 import com.tradedash.domain.valueobject.AssetClass
 import com.tradedash.domain.valueobject.Currency
@@ -31,6 +32,8 @@ class IbkrActivityMapper(
         val cashTransactions: List<BrokerCashTransaction>,
         /** Human-readable reasons for rows that were intentionally ignored. */
         val skipped: List<String>,
+        /** Mark prices from the Open Positions section; null when the query doesn't include it. */
+        val positionMarks: List<BrokerPositionMark>? = null,
     )
 
     fun map(statement: IbkrFlexStatement, accountBaseCurrency: Currency): Result {
@@ -39,7 +42,23 @@ class IbkrActivityMapper(
         val skipped = mutableListOf<String>()
         val executions = statement.trades.mapNotNull { mapTrade(Row("trade", it), ibkrBase, useIbkrFxRates, skipped) }
         val cash = statement.cashTransactions.mapNotNull { mapCash(Row("cash transaction", it), useIbkrFxRates, skipped) }
-        return Result(executions, cash, skipped)
+        val marks = statement.openPositions?.mapNotNull { mapOpenPosition(Row("open position", it), statement.toDate, useIbkrFxRates, skipped) }
+        return Result(executions, cash, skipped, marks)
+    }
+
+    /** SUMMARY-level rows only (LOT rows repeat the same instrument per lot). */
+    private fun mapOpenPosition(r: Row, statementToDate: String?, useFx: Boolean, skipped: MutableList<String>): BrokerPositionMark? {
+        val symbol = r.required("?", "symbol")
+        r.str("levelOfDetail")?.let { if (!it.equals("SUMMARY", ignoreCase = true)) return null }
+        val markPrice = r.dec(symbol, "markPrice") ?: return skip(skipped, symbol, "open position without markPrice")
+        val reportDate = r.str("reportDate") ?: statementToDate ?: return skip(skipped, symbol, "open position without reportDate")
+        return BrokerPositionMark(
+            symbol = symbol,
+            markPrice = markPrice,
+            currency = r.required(symbol, "currency"),
+            markedAt = parseIbkrDateTime(reportDate, zone),
+            fxRateToBase = if (useFx) r.dec(symbol, "fxRateToBase")?.takeIf { it.signum() > 0 } else null,
+        )
     }
 
     private fun mapTrade(r: Row, ibkrBase: Currency?, useFx: Boolean, skipped: MutableList<String>): BrokerExecution? {

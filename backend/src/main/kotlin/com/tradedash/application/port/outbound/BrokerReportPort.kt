@@ -25,6 +25,20 @@ interface BrokerReportPort {
 data class BrokerReport(
     val executions: List<BrokerExecution>,
     val cashTransactions: List<BrokerCashTransaction>,
+    /**
+     * Mark prices of everything the account holds now. null = the broker (or its report) has no position data,
+     * so stored marks are kept; empty = the account holds nothing, so stored marks are cleared.
+     */
+    val positionMarks: List<BrokerPositionMark>? = null,
+)
+
+data class BrokerPositionMark(
+    val symbol: String,
+    /** Price per unit (per share, per option contract unit) in [currency]. */
+    val markPrice: BigDecimal,
+    val currency: String,
+    val markedAt: Instant,
+    val fxRateToBase: BigDecimal? = null,
 )
 
 data class BrokerExecution(
