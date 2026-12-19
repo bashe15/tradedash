@@ -21,7 +21,7 @@ Personal trading analytics: imports broker activity (IBKR Flex today, Trading 21
 ## Frontend layout (`frontend/`, pnpm workspace + Turborepo, TypeScript strict)
 
 - `packages/core` (`@tradedash/core`, platform-agnostic, will be shared with React Native): `api/schema.d.ts` generated from `backend/openapi.yaml` by `pnpm gen:api`, `api/client.ts` (openapi-fetch + `unwrap` → `ApiError`), `api/types.ts` aliases, TanStack Query hooks in `hooks/` with keys in `hooks/keys.ts`, chart transformers, formatters. No `react-dom`, `window`, `document` or JSX here.
-- `apps/web`: React 19 + Vite + Tailwind, react-router routes in `src/app/App.tsx` (Dashboard, Trades, Accounts, lazy-loaded), code by feature in `src/features/{dashboard,trades,accounts,sync}`, shared UI in `src/shared`. Charts: lightweight-charts (time series), Recharts (bars).
+- `apps/web`: React 19 + Vite + Tailwind, react-router routes in `src/app/App.tsx` (Dashboard, Holdings, Trades, Accounts, lazy-loaded), code by feature in `src/features/{dashboard,holdings,trades,accounts,sync}`, shared UI in `src/shared`. Charts: lightweight-charts (time series), Recharts (bars).
 - `frontend/nginx.conf` serves the build and proxies `/api/` to `backend:8080`; Vite dev proxies `/api` to `localhost:8080` (`VITE_API_PROXY` to override).
 
 ## Commands

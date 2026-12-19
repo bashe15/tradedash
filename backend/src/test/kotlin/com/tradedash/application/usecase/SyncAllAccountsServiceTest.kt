@@ -72,6 +72,7 @@ class SyncAllAccountsServiceTest {
     private fun syncBroker(vararg ports: BrokerReportPort) = SyncBrokerService(
         accounts, ports.toList(), executions, InMemoryCashTransactions(), syncRuns, creds, FakeFxRates(),
         RebuildClosedTradesService(accounts, executions, InMemoryClosedTrades()), Clock.fixed(T0, ZoneOffset.UTC),
+        com.tradedash.support.InMemoryPositionMarks(),
     )
 
     private val ibkrOnly = syncBroker(ibkr)

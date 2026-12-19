@@ -56,6 +56,7 @@ class SyncEndToEndIntegrationTest : PostgresTestBase() {
                 BrokerCashTransaction("t1", CashTransactionType.DEPOSIT, null, dec("5000"), "EUR", day(0)),
                 BrokerCashTransaction("t2", CashTransactionType.DIVIDEND, "VUSA", dec("3.5"), "EUR", day(2)),
             ),
+            positionMarks = listOf(com.tradedash.application.port.outbound.BrokerPositionMark("VUSA", dec("130"), "USD", day(5))),
         )
     }
 
@@ -63,6 +64,7 @@ class SyncEndToEndIntegrationTest : PostgresTestBase() {
         val sync = SyncBrokerService(
             accounts, listOf(broker), executions, cashTxs, syncRuns, credentialsRepo,
             FakeFxRates(mapOf((Currency.USD to Currency.EUR) to dec("0.9"))), rebuild, Clock.systemUTC(),
+            koin.get<com.tradedash.application.port.outbound.PositionMarkRepositoryPort>(),
         )
         val account = register.register(RegisterBrokerAccountCommand(BrokerType.TRADING_212, "T212", Currency.EUR))
         credentialsRepo.save(credentials(account.id))
@@ -77,9 +79,14 @@ class SyncEndToEndIntegrationTest : PostgresTestBase() {
         val trade = trades.getTrades(TradeFilter()).single()
         assertDecimal("108", trade.realizedPnlBase) // 6 * (120-100) * 0.9
 
-        val open = positions.getOpenPositions().single()
+        val valued = positions.getOpenPositions().single()
+        val open = valued.position
         assertDecimal("4", open.quantity)
         assertDecimal("360", open.costBasisBase)
+        assertDecimal("117", valued.mark!!.markPriceBase) // 130 USD * 0.9
+        assertDecimal("468", valued.marketValueBase!!)
+        assertDecimal("108", valued.unrealizedPnlBase!!)
+        assertDecimal("30", valued.unrealizedPnlPercent!!)
 
         val metrics = dashboard.getMetrics(DashboardQuery())
         assertDecimal("111.5", metrics.totalPnl)

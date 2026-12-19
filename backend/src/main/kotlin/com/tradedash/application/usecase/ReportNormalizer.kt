@@ -3,11 +3,14 @@ package com.tradedash.application.usecase
 import com.tradedash.application.FxRateUnavailableException
 import com.tradedash.application.port.outbound.BrokerCashTransaction
 import com.tradedash.application.port.outbound.BrokerExecution
+import com.tradedash.application.port.outbound.BrokerPositionMark
 import com.tradedash.application.port.outbound.FxRatePort
 import com.tradedash.domain.model.BrokerAccount
 import com.tradedash.domain.model.CashTransaction
 import com.tradedash.domain.model.Execution
+import com.tradedash.domain.model.PositionMark
 import com.tradedash.domain.valueobject.Currency
+import com.tradedash.domain.valueobject.FinancialMath
 import com.tradedash.domain.valueobject.Money
 import com.tradedash.domain.valueobject.Ticker
 import kotlinx.coroutines.CancellationException
@@ -59,6 +62,18 @@ internal class ReportNormalizer(
             fxRateToBase = fxRate(currency, raw.settledAt, raw.fxRateToBase),
             baseCurrency = account.baseCurrency,
             settledAt = raw.settledAt,
+        )
+    }
+
+    suspend fun toPositionMark(raw: BrokerPositionMark): PositionMark {
+        val currency = Currency.of(raw.currency)
+        return PositionMark(
+            accountId = account.id,
+            ticker = Ticker.of(raw.symbol),
+            markPrice = raw.markPrice,
+            currency = currency,
+            markPriceBase = raw.markPrice.multiply(fxRate(currency, raw.markedAt, raw.fxRateToBase), FinancialMath.MC),
+            markedAt = raw.markedAt,
         )
     }
 

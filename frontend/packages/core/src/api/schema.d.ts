@@ -240,7 +240,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Open positions (remaining FIFO lots) */
+        /**
+         * Open positions (remaining FIFO lots), valued at the broker's mark price
+         * @description Each position carries the mark (current) price the broker reported on the last sync, its market value and
+         *     the unrealized P/L in the account's base currency. The mark fields are null until a sync reports positions
+         *     (IBKR: add the Open Positions section to the Activity Flex query) or when the broker doesn't list the instrument.
+         */
         get: operations["listOpenPositions"];
         put?: never;
         post?: never;
@@ -472,6 +477,8 @@ export interface components {
          */
         Decimal: string;
         /** @enum {string} */
+        AssetClass: "STOCK" | "ETF" | "OPTION" | "FUTURE" | "FOREX" | "CRYPTO" | "BOND" | "OTHER";
+        /** @enum {string} */
         PositionDirection: "LONG" | "SHORT";
         /** @enum {string} */
         TradeOutcome: "WIN" | "LOSS" | "BREAKEVEN";
@@ -504,6 +511,7 @@ export interface components {
             accountId: string;
             broker: components["schemas"]["BrokerType"];
             ticker: string;
+            assetClass: components["schemas"]["AssetClass"];
             direction: components["schemas"]["PositionDirection"];
             quantity: components["schemas"]["Decimal"];
             avgEntryPrice: components["schemas"]["Decimal"];
@@ -512,7 +520,25 @@ export interface components {
             /** Format: date-time */
             openedAt: string;
             openLots: number;
+            /** @description The account's base currency */
             currency: string;
+            /** @description Broker mark price per unit in base currency, from the last sync */
+            markPrice: components["schemas"]["Decimal"] | null;
+            /** @description The same mark in the instrument's own currency (markCurrency) */
+            markPriceLocal: components["schemas"]["Decimal"] | null;
+            /** @example USD */
+            markCurrency: string | null;
+            /**
+             * Format: date-time
+             * @description The day the broker priced the position
+             */
+            markedAt: string | null;
+            /** @description quantity x multiplier x markPrice */
+            marketValue: components["schemas"]["Decimal"] | null;
+            /** @description Market value minus cost basis (fees included) for longs, the reverse for shorts */
+            unrealizedPnl: components["schemas"]["Decimal"] | null;
+            /** @description unrealizedPnl as a percentage of costBasis, e.g. "12.5" */
+            unrealizedPnlPercent: components["schemas"]["Decimal"] | null;
         };
         TradeStats: {
             totalTrades: number;

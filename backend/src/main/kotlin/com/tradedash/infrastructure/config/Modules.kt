@@ -20,6 +20,7 @@ import com.tradedash.application.port.outbound.ClosedTradeRepositoryPort
 import com.tradedash.application.port.outbound.ExecutionRepositoryPort
 import com.tradedash.application.port.outbound.FxRatePort
 import com.tradedash.application.port.outbound.PasswordHasherPort
+import com.tradedash.application.port.outbound.PositionMarkRepositoryPort
 import com.tradedash.application.port.outbound.SyncRunRepositoryPort
 import com.tradedash.application.port.outbound.UserRepositoryPort
 import com.tradedash.application.usecase.BrokerAccountQueryService
@@ -52,6 +53,7 @@ import com.tradedash.infrastructure.adapter.outbound.persistence.ExposedCashTran
 import com.tradedash.infrastructure.adapter.outbound.persistence.ExposedClosedTradeRepository
 import com.tradedash.infrastructure.adapter.outbound.persistence.ExposedExecutionRepository
 import com.tradedash.infrastructure.adapter.outbound.persistence.ExposedSyncRunRepository
+import com.tradedash.infrastructure.adapter.outbound.persistence.ExposedPositionMarkRepository
 import com.tradedash.infrastructure.adapter.outbound.persistence.ExposedUserRepository
 import com.tradedash.infrastructure.security.BCryptPasswordHasher
 import com.tradedash.infrastructure.security.SecretCipher
@@ -99,6 +101,7 @@ val persistenceModule = module {
     singleOf(::ExposedSyncRunRepository) { bind<SyncRunRepositoryPort>() }
     singleOf(::ExposedBrokerCredentialsRepository) { bind<BrokerCredentialsRepositoryPort>() }
     singleOf(::ExposedUserRepository) { bind<UserRepositoryPort>() }
+    singleOf(::ExposedPositionMarkRepository) { bind<PositionMarkRepositoryPort>() }
 }
 
 /** The app refuses to start without a valid CREDENTIALS_ENCRYPTION_KEY (SecretCipher checks it). */
@@ -121,7 +124,7 @@ val applicationModule = module {
     singleOf(::BrokerCredentialsService) { bind<ManageBrokerCredentialsUseCase>() }
     single<SyncBrokerUseCase> {
         // Every broker module contributes its BrokerReportPort; accounts of other brokers are skipped.
-        SyncBrokerService(get(), getAll<BrokerReportPort>(), get(), get(), get(), get(), get(), get(), get())
+        SyncBrokerService(get(), getAll<BrokerReportPort>(), get(), get(), get(), get(), get(), get(), get(), get())
     }
     singleOf(::SyncAllAccountsService) { bind<SyncAllAccountsUseCase>() }
     singleOf(::BrokerCatalogService) { bind<ListBrokersUseCase>() }

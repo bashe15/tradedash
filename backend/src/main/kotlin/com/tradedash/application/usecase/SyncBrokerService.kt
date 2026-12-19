@@ -14,6 +14,7 @@ import com.tradedash.application.port.outbound.BrokerReportPort
 import com.tradedash.application.port.outbound.CashTransactionRepositoryPort
 import com.tradedash.application.port.outbound.ExecutionRepositoryPort
 import com.tradedash.application.port.outbound.FxRatePort
+import com.tradedash.application.port.outbound.PositionMarkRepositoryPort
 import com.tradedash.application.port.outbound.SyncRunRepositoryPort
 import com.tradedash.domain.model.BrokerAccount
 import com.tradedash.domain.model.BrokerCredentials
@@ -43,6 +44,7 @@ class SyncBrokerService(
     private val fxRates: FxRatePort,
     private val rebuildClosedTrades: RebuildClosedTradesUseCase,
     private val clock: Clock,
+    private val positionMarks: PositionMarkRepositoryPort,
 ) : SyncBrokerUseCase {
 
     private val reportsByBroker = brokerReports.associateBy { it.broker }.also {
@@ -85,6 +87,7 @@ class SyncBrokerService(
             val insertedExecutions = executions.insertIfAbsent(newExecutions)
             val insertedCash = cashTransactions.insertIfAbsent(newCash)
             if (insertedExecutions > 0) rebuildClosedTrades.rebuild(account.id)
+            report.positionMarks?.let { marks -> positionMarks.replaceForAccount(account.id, marks.map { normalizer.toPositionMark(it) }) }
 
             syncRuns.save(
                 run.succeed(

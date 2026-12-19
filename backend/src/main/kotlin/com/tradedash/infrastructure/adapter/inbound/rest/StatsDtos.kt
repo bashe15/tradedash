@@ -3,14 +3,16 @@
 package com.tradedash.infrastructure.adapter.inbound.rest
 
 import com.tradedash.domain.model.ClosedTrade
-import com.tradedash.domain.model.OpenPosition
+import com.tradedash.domain.model.ValuedPosition
 import com.tradedash.domain.service.PortfolioMetrics
+import com.tradedash.domain.valueobject.AssetClass
 import com.tradedash.domain.valueobject.BrokerType
 import com.tradedash.domain.valueobject.PositionDirection
 import com.tradedash.domain.valueobject.TradeOutcome
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.UseSerializers
 import java.math.BigDecimal
+import java.math.RoundingMode
 import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
@@ -52,6 +54,7 @@ data class OpenPositionResponse(
     val accountId: UUID,
     val broker: BrokerType,
     val ticker: String,
+    val assetClass: AssetClass,
     val direction: PositionDirection,
     val quantity: String,
     val avgEntryPrice: String,
@@ -60,12 +63,35 @@ data class OpenPositionResponse(
     val openedAt: Instant,
     val openLots: Int,
     val currency: String,
+    /** Broker mark price per unit in the base [currency], from the last sync; null when the broker reported none. */
+    val markPrice: String?,
+    /** The same mark in the instrument's own currency. */
+    val markPriceLocal: String?,
+    val markCurrency: String?,
+    val markedAt: Instant?,
+    /** quantity × multiplier × markPrice. */
+    val marketValue: String?,
+    val unrealizedPnl: String?,
+    /** Unrealized P/L as a percentage of the cost basis, e.g. "12.5". */
+    val unrealizedPnlPercent: String?,
 ) {
     companion object {
-        fun of(p: OpenPosition) = OpenPositionResponse(
-            p.accountId.value, p.broker, p.ticker.symbol, p.direction, p.quantity.str(), p.avgEntryPriceBase.str(),
-            p.costBasisBase.str(), p.multiplier.str(), p.openedAt, p.openLots, p.baseCurrency.code,
-        )
+        fun of(v: ValuedPosition): OpenPositionResponse {
+            val p = v.position
+            return OpenPositionResponse(
+                p.accountId.value, p.broker, p.ticker.symbol, p.assetClass, p.direction, p.quantity.str(), p.avgEntryPriceBase.str(),
+                p.costBasisBase.str(), p.multiplier.str(), p.openedAt, p.openLots, p.baseCurrency.code,
+                markPrice = v.mark?.markPriceBase?.money(),
+                markPriceLocal = v.mark?.markPrice.strOrNull(),
+                markCurrency = v.mark?.currency?.code,
+                markedAt = v.mark?.markedAt,
+                marketValue = v.marketValueBase?.money(),
+                unrealizedPnl = v.unrealizedPnlBase?.money(),
+                unrealizedPnlPercent = v.unrealizedPnlPercent?.setScale(2, RoundingMode.HALF_UP)?.str(),
+            )
+        }
+
+        private fun BigDecimal.money(): String = setScale(4, RoundingMode.HALF_UP).str()
     }
 }
 

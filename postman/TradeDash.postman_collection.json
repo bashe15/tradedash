@@ -817,7 +817,7 @@
                 }
               ]
             },
-            "description": "Remaining FIFO lots per instrument. accountId is optional and repeatable."
+            "description": "Open positions (remaining FIFO lots) with the broker's mark price from the last sync: markPrice, marketValue, unrealizedPnl and unrealizedPnlPercent (null until a sync reports positions; for IBKR add the Open Positions section to the Flex query). Amounts are in the account's base currency. Leave accountId empty for all accounts."
           },
           "event": [
             {

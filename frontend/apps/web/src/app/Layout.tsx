@@ -1,4 +1,4 @@
-import { BarChart3, ListOrdered, Wallet } from "lucide-react";
+import { BarChart3, Briefcase, ListOrdered, Wallet } from "lucide-react";
 import { Suspense } from "react";
 import { NavLink, Outlet } from "react-router";
 import { SyncButton } from "../features/sync/components/SyncButton";
@@ -7,6 +7,7 @@ import { Spinner } from "../shared/ui/states";
 
 const nav = [
   { to: "/", label: "Dashboard", icon: BarChart3, end: true },
+  { to: "/holdings", label: "Holdings", icon: Briefcase, end: false },
   { to: "/trades", label: "Trades", icon: ListOrdered, end: false },
   { to: "/accounts", label: "Accounts", icon: Wallet, end: false },
 ];

@@ -373,7 +373,11 @@ paths:
     get:
       tags: [Statistics]
       operationId: listOpenPositions
-      summary: Open positions (remaining FIFO lots)
+      summary: Open positions (remaining FIFO lots), valued at the broker's mark price
+      description: |
+        Each position carries the mark (current) price the broker reported on the last sync, its market value and
+        the unrealized P/L in the account's base currency. The mark fields are null until a sync reports positions
+        (IBKR: add the Open Positions section to the Activity Flex query) or when the broker doesn't list the instrument.
       parameters:
         - $ref: "#/components/parameters/AccountIdFilter"
       responses:
@@ -655,6 +659,9 @@ components:
       type: string
       description: Decimal number as a string, e.g. "-12.5"
       example: "123.45"
+    AssetClass:
+      type: string
+      enum: [STOCK, ETF, OPTION, FUTURE, FOREX, CRYPTO, BOND, OTHER]
     PositionDirection:
       type: string
       enum: [LONG, SHORT]
@@ -682,11 +689,31 @@ components:
         currency: { type: string, example: EUR }
     OpenPosition:
       type: object
-      required: [accountId, broker, ticker, direction, quantity, avgEntryPrice, costBasis, multiplier, openedAt, openLots, currency]
+      required:
+        - accountId
+        - broker
+        - ticker
+        - assetClass
+        - direction
+        - quantity
+        - avgEntryPrice
+        - costBasis
+        - multiplier
+        - openedAt
+        - openLots
+        - currency
+        - markPrice
+        - markPriceLocal
+        - markCurrency
+        - markedAt
+        - marketValue
+        - unrealizedPnl
+        - unrealizedPnlPercent
       properties:
         accountId: { type: string, format: uuid }
         broker: { $ref: "#/components/schemas/BrokerType" }
         ticker: { type: string }
+        assetClass: { $ref: "#/components/schemas/AssetClass" }
         direction: { $ref: "#/components/schemas/PositionDirection" }
         quantity: { $ref: "#/components/schemas/Decimal" }
         avgEntryPrice: { $ref: "#/components/schemas/Decimal" }
@@ -694,7 +721,29 @@ components:
         multiplier: { $ref: "#/components/schemas/Decimal" }
         openedAt: { type: string, format: date-time }
         openLots: { type: integer }
-        currency: { type: string }
+        currency: { type: string, description: The account's base currency, used by every price and amount here }
+        markPrice:
+          allOf: [{ $ref: "#/components/schemas/Decimal" }]
+          nullable: true
+          description: Broker mark price per unit in base currency, from the last sync
+        markPriceLocal:
+          allOf: [{ $ref: "#/components/schemas/Decimal" }]
+          nullable: true
+          description: The same mark in the instrument's own currency (markCurrency)
+        markCurrency: { type: string, nullable: true, example: USD }
+        markedAt: { type: string, format: date-time, nullable: true, description: The day the broker priced the position }
+        marketValue:
+          allOf: [{ $ref: "#/components/schemas/Decimal" }]
+          nullable: true
+          description: quantity x multiplier x markPrice
+        unrealizedPnl:
+          allOf: [{ $ref: "#/components/schemas/Decimal" }]
+          nullable: true
+          description: Market value minus cost basis (fees included) for longs, the reverse for shorts
+        unrealizedPnlPercent:
+          allOf: [{ $ref: "#/components/schemas/Decimal" }]
+          nullable: true
+          description: unrealizedPnl as a percentage of costBasis, e.g. "12.5"
     TradeStats:
       type: object
       required: [totalTrades, winningTrades, losingTrades, breakevenTrades, winRate, grossProfit, grossLoss, netRealizedPnl, profitFactor, expectancy, averageWin, averageLoss, largestWin, largestLoss, totalFees, averageHoldingSeconds]
