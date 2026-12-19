@@ -1,0 +1,9 @@
+#!/bin/sh
+# Strips Claude attribution from every commit message, whoever writes it.
+# Enable once per clone: git config core.hooksPath .githooks
+msg="$1"
+tmp="$msg.tmp"
+grep -v -i -E '^(Co-Authored-By:.*(Claude|anthropic\.com)|Claude-Session:|^[^A-Za-z]*Generated with \[Claude Code\])' "$msg" > "$tmp" || true
+# Drop trailing blank lines left behind
+awk 'NF{for(;n>0;n--)print "";print;next}{n++}' "$tmp" > "$msg"
+rm -f "$tmp"

@@ -13,6 +13,7 @@ Start from the diff: `git diff origin/main...HEAD` (or `git diff --staged`). Sec
 - [ ] No real value for `CREDENTIALS_ENCRYPTION_KEY`, `POSTGRES_PASSWORD`, IBKR Flex tokens, query IDs tied to a real account, `T212_API_KEY`/`T212_API_SECRET` anywhere: source, tests, fixtures, docs, `.env.example` (empty or `your_..._here`/`change_me` placeholders only), `postman/*.json` (variables keep empty values), skills, `.claude/`.
 - [ ] Scan the diff: `git diff origin/main...HEAD | grep -nEi '(token|secret|password|api[_-]?key|encryption_key)\s*[:=]\s*["'\'']?[A-Za-z0-9+/]{12,}'`. The only allowed test key is `PostgresTestBase.TEST_CREDENTIALS_KEY` (all zero bytes).
 - [ ] Test fixtures (`src/test/resources/fixtures/`) are anonymized: no real account numbers or names.
+- [ ] Commit messages and the PR description carry no Claude attribution (`git log origin/main..HEAD --format=%B | grep -iE 'Co-Authored-By: Claude|Claude-Session|Generated with'` prints nothing). `git config core.hooksPath` prints `.githooks`.
 
 ## 2. Tokens and passwords never logged or returned
 
