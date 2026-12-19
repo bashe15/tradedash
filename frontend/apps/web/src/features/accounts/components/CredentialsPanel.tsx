@@ -47,10 +47,10 @@ export function CredentialsPanel({ account }: { account: BrokerAccount }) {
             {label(key)} {value}
           </span>
         ))}
-        {c.expired ? (
-          <Badge tone="bad">Expired</Badge>
-        ) : c.expiresOn == null ? (
+        {!broker.expiryRequired || c.expiresOn == null ? (
           <Badge tone="good">Saved</Badge>
+        ) : c.expired ? (
+          <Badge tone="bad">Expired</Badge>
         ) : c.expiresSoon ? (
           <Badge tone="warn">Expires in {c.daysUntilExpiry} days</Badge>
         ) : (
@@ -115,7 +115,7 @@ function CredentialsForm({
           .filter(([, v]) => v !== ""),
       );
     save.mutate(
-      { secrets: pick(true), settings: pick(false), expiresOn: expiresOn || null },
+      { secrets: pick(true), settings: pick(false), expiresOn: broker.expiryRequired ? expiresOn || null : null },
       {
         onSuccess: () => {
           setValues({});
@@ -143,11 +143,13 @@ function CredentialsForm({
             {f.help && <p className="mt-1 text-xs text-slate-500">{f.help}</p>}
           </div>
         ))}
-        <div>
-          <Label htmlFor={`exp-${account.id}`}>Expires on{broker.expiryRequired ? "" : " (optional)"}</Label>
-          <Input id={`exp-${account.id}`} type="date" required={broker.expiryRequired} value={expiresOn} onChange={(e) => setExpiresOn(e.target.value)} />
-          {broker.expiryHelp && <p className="mt-1 text-xs text-slate-500">{broker.expiryHelp}</p>}
-        </div>
+        {broker.expiryRequired && (
+          <div>
+            <Label htmlFor={`exp-${account.id}`}>Expires on</Label>
+            <Input id={`exp-${account.id}`} type="date" required value={expiresOn} onChange={(e) => setExpiresOn(e.target.value)} />
+            {broker.expiryHelp && <p className="mt-1 text-xs text-slate-500">{broker.expiryHelp}</p>}
+          </div>
+        )}
       </div>
       <p className="text-xs text-slate-500">Secrets are encrypted on the server and never shown again.</p>
       <div className="flex gap-2">

@@ -1,6 +1,6 @@
 # TradeDash
 
-Personal trading analytics. TradeDash imports broker activity (IBKR Flex today, Trading 212 planned) into PostgreSQL, matches trades FIFO, and shows the stats in a web dashboard.
+Personal trading analytics. TradeDash imports broker activity (IBKR Flex and Trading 212) into PostgreSQL, matches trades FIFO, and shows the stats in a web dashboard.
 
 | Part | Stack | Port |
 |---|---|---|

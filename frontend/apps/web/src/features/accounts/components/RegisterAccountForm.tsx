@@ -12,6 +12,7 @@ export function RegisterAccountForm({ onDone }: { onDone?: () => void }) {
   const [alias, setAlias] = useState("");
   const [baseCurrency, setBaseCurrency] = useState("EUR");
   const brokerType = chosen ?? brokers.data?.[0]?.type;
+  const broker = brokers.data?.find((b) => b.type === brokerType);
 
   function submit(e: FormEvent) {
     e.preventDefault();
@@ -47,7 +48,7 @@ export function RegisterAccountForm({ onDone }: { onDone?: () => void }) {
       </div>
       <div>
         <Label htmlFor="acc-alias">Name</Label>
-        <Input id="acc-alias" required maxLength={128} placeholder="IBKR main" value={alias} onChange={(e) => setAlias(e.target.value)} />
+        <Input id="acc-alias" required maxLength={128} placeholder={broker ? `${broker.displayName} main` : undefined} value={alias} onChange={(e) => setAlias(e.target.value)} />
       </div>
       <div>
         <Label htmlFor="acc-ccy">Base currency</Label>

@@ -29,6 +29,11 @@ export function AccountCard({ account }: { account: BrokerAccount }) {
             {sync.isPending ? "Syncing…" : "Sync now"}
           </Button>
         </div>
+        {sync.isPending && (
+          <p className="text-xs text-slate-500">
+            Fetching from {broker?.displayName ?? "the broker"}. This can take a few minutes for rate-limited brokers or long histories.
+          </p>
+        )}
         {sync.isError && <ErrorBox error={sync.error} />}
 
         <div className="grid gap-6 lg:grid-cols-2">

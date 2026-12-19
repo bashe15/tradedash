@@ -55,6 +55,8 @@ export function useSaveCredentials(accountId: string) {
     mutationFn: (body: SaveCredentialsRequest) =>
       unwrap(api().PUT("/api/accounts/{accountId}/credentials", { params: { path: { accountId } }, body })),
     onSuccess: (data) => qc.setQueryData(queryKeys.credentials(accountId), data),
+    // The request body holds plaintext secrets; drop the mutation (and its variables) as soon as no component uses it.
+    gcTime: 0,
   });
 }
 

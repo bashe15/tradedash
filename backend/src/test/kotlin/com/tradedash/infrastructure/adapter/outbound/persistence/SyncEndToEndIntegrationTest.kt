@@ -20,6 +20,14 @@ import com.tradedash.domain.valueobject.AssetClass
 import com.tradedash.domain.valueobject.BrokerType
 import com.tradedash.domain.valueobject.Currency
 import com.tradedash.domain.valueobject.Side
+import com.tradedash.domain.model.BrokerCredentials
+import com.tradedash.domain.model.SecretToken
+import com.tradedash.domain.model.Trading212Fields
+import com.tradedash.infrastructure.adapter.outbound.trading212.ScriptedTrading212Http
+import com.tradedash.infrastructure.adapter.outbound.trading212.Trading212BrokerReportAdapter
+import com.tradedash.infrastructure.adapter.outbound.trading212.Trading212Client
+import com.tradedash.infrastructure.adapter.outbound.trading212.Trading212RateLimiter
+import com.tradedash.infrastructure.adapter.outbound.trading212.Trading212TestSupport
 import com.tradedash.support.FakeBrokerReports
 import com.tradedash.support.FakeFxRates
 import com.tradedash.support.assertDecimal
@@ -31,6 +39,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 import java.time.Clock
+import java.time.Instant
 
 /** Full ingestion path: use cases (Koin-wired) + real PostgreSQL repositories, fake broker/FX adapters. */
 class SyncEndToEndIntegrationTest : PostgresTestBase() {
@@ -92,5 +101,40 @@ class SyncEndToEndIntegrationTest : PostgresTestBase() {
         assertDecimal("111.5", metrics.totalPnl)
         assertDecimal("5000", metrics.cashFlows.netContributions)
         assertDecimal("1", metrics.trades.winRate)
+    }
+
+    @Test fun `trading 212 adapter end to end, a second sync inserts nothing`() = runBlocking {
+        // A clock that jumps ahead on every read, so the client-side rate limits never make the test wait.
+        var fakeNow = 0L
+        val now = { fakeNow += 3_600_000; fakeNow }
+        val http = ScriptedTrading212Http(now, Trading212TestSupport::fixtureResponder)
+        val adapter = Trading212BrokerReportAdapter(
+            Trading212Client(http, Trading212TestSupport.props(), Trading212RateLimiter(now), nowMillis = now),
+        )
+        // No FX provider: USD and GBP trades are converted with the rates Trading 212 reports.
+        val sync = SyncBrokerService(
+            accounts, listOf(adapter), executions, cashTxs, syncRuns, credentialsRepo, FakeFxRates(), rebuild, Clock.systemUTC(),
+        )
+        val account = register.register(RegisterBrokerAccountCommand(BrokerType.TRADING_212, "T212", Currency.EUR))
+        credentialsRepo.save(
+            BrokerCredentials(
+                account.id,
+                mapOf(Trading212Fields.API_KEY to SecretToken("T212-E2E-KEY-0001"), Trading212Fields.API_SECRET to SecretToken("T212-E2E-SECRET-0001")),
+                emptyMap(), null, Instant.EPOCH,
+            ),
+        )
+
+        val first = sync.sync(SyncBrokerCommand(account.id))
+        assertEquals(SyncStatus.SUCCEEDED, first.status, first.errorMessage)
+        assertEquals(9, first.recordsInserted) // 3 fills (one duplicate in the fixture) + 2 dividends + 4 transactions
+        val second = sync.sync(SyncBrokerCommand(account.id))
+        assertEquals(SyncStatus.SUCCEEDED, second.status, second.errorMessage)
+        assertEquals(9, second.recordsFetched)
+        assertEquals(0, second.recordsInserted)
+
+        val trade = trades.getTrades(TradeFilter()).single()
+        assertEquals("AAPL", trade.ticker.symbol)
+        assertDecimal("4", trade.quantity)
+        assertDecimal("6", positions.getOpenPositions().single { it.ticker.symbol == "AAPL" }.quantity)
     }
 }

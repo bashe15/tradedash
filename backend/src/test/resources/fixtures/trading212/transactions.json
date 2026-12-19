@@ -1,0 +1,9 @@
+{
+  "items": [
+    { "type": "WITHDRAW", "amount": -200.00, "reference": "TX-REF-0004", "dateTime": "2025-03-20T09:00:00.000Z", "currency": "EUR" },
+    { "type": "FEE", "amount": 0.50, "reference": "TX-REF-0003", "dateTime": "2025-02-01T09:00:00.000Z", "currency": "EUR" },
+    { "type": "TRANSFER", "amount": 250, "reference": "TX-REF-0002", "dateTime": "2025-01-03T09:00:00+01:00", "currency": "EUR" },
+    { "type": "DEPOSIT", "amount": 5000, "reference": "TX-REF-0001", "dateTime": "2025-01-02T08:00:00.000Z" }
+  ],
+  "nextPagePath": null
+}

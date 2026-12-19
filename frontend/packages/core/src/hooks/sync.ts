@@ -3,7 +3,10 @@ import { api, unwrap } from "../api/client";
 import type { SyncRequest } from "../api/types";
 import { queryKeys } from "./keys";
 
-/** A sync waits for the broker (IBKR: 10-60 s), so callers should show progress while pending. */
+/**
+ * A sync waits for the broker: tens of seconds, or several minutes for rate-limited APIs and long ranges.
+ * Callers should show progress while pending. There is deliberately no client-side timeout.
+ */
 export function useSyncAll() {
   const qc = useQueryClient();
   return useMutation({

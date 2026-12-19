@@ -1,0 +1,5 @@
+[
+  { "ticker": "MSFT_US_EQ", "type": "STOCK", "currencyCode": "USD", "isin": "US5949181045", "name": "Microsoft", "shortName": "MSFT", "maxOpenQuantity": 10000 },
+  { "ticker": "SAPd_EQ", "type": "STOCK", "currencyCode": "EUR", "isin": "DE0007164600", "name": "SAP", "shortName": "SAP" },
+  { "ticker": "VUSAl_EQ", "type": "ETF", "currencyCode": "GBX", "isin": "IE00B3XXRP09", "name": "Vanguard S&P 500 (Dist)", "shortName": "VUSA" }
+]

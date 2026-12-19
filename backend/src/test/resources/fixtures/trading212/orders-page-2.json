@@ -1,0 +1,81 @@
+{
+  "items": [
+    {
+      "order": {
+        "id": 40000000002,
+        "type": "MARKET",
+        "ticker": "VUSAl_EQ",
+        "quantity": 3,
+        "filledQuantity": 3,
+        "status": "FILLED",
+        "currency": "GBX",
+        "side": "BUY",
+        "createdAt": "2025-01-15T09:00:00.000Z",
+        "instrument": { "ticker": "VUSAl_EQ", "name": "Vanguard S&P 500 (Dist)", "isin": "IE00B3XXRP09", "currency": "GBX", "type": "ETF" }
+      },
+      "fill": {
+        "id": 50000000002,
+        "quantity": 3,
+        "price": 8512.5,
+        "type": "TRADE",
+        "filledAt": "2025-01-15T09:00:00.500Z",
+        "walletImpact": {
+          "currency": "EUR",
+          "netValue": -300.89,
+          "fxRate": 0.85,
+          "taxes": [
+            { "name": "CURRENCY_CONVERSION_FEE", "quantity": 0.45, "currency": "EUR" }
+          ]
+        }
+      }
+    },
+    {
+      "order": {
+        "id": 40000000001,
+        "type": "MARKET",
+        "ticker": "AAPL_US_EQ",
+        "quantity": 10,
+        "filledQuantity": 10,
+        "status": "FILLED",
+        "currency": "USD",
+        "side": "BUY",
+        "createdAt": "2025-01-06T14:30:00.000Z",
+        "instrument": { "ticker": "AAPL_US_EQ", "name": "Apple", "isin": "US0378331005", "currency": "USD" }
+      },
+      "fill": {
+        "id": 50000000001,
+        "quantity": 10,
+        "price": 180.00,
+        "type": "TRADE",
+        "filledAt": "2025-01-06T14:30:00.250Z",
+        "walletImpact": {
+          "currency": "EUR",
+          "netValue": -1733.60,
+          "fxRate": 1.04,
+          "taxes": [
+            { "name": "CURRENCY_CONVERSION_FEE", "quantity": 2.60, "currency": "EUR" }
+          ]
+        }
+      }
+    },
+    {
+      "order": {
+        "id": 40000000004,
+        "ticker": "AAPL_US_EQ",
+        "filledQuantity": -4,
+        "status": "FILLED",
+        "currency": "USD",
+        "side": "SELL",
+        "createdAt": "2025-03-10T14:30:00.000Z"
+      },
+      "fill": {
+        "id": 50000000004,
+        "quantity": -4,
+        "price": 230.10,
+        "filledAt": "2025-03-10T14:30:01.123Z",
+        "walletImpact": { "currency": "EUR", "netValue": 849.76, "fxRate": 1.0815, "taxes": [] }
+      }
+    }
+  ],
+  "nextPagePath": null
+}

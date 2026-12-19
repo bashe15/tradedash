@@ -47,6 +47,12 @@ import com.tradedash.infrastructure.adapter.outbound.ibkr.IbkrProperties
 import com.tradedash.infrastructure.adapter.outbound.ibkr.IbkrRateLimiter
 import com.tradedash.infrastructure.adapter.outbound.ibkr.KtorFlexHttpGateway
 import com.tradedash.infrastructure.adapter.outbound.ibkr.ibkrHttpClient
+import com.tradedash.infrastructure.adapter.outbound.trading212.KtorTrading212HttpGateway
+import com.tradedash.infrastructure.adapter.outbound.trading212.Trading212BrokerReportAdapter
+import com.tradedash.infrastructure.adapter.outbound.trading212.Trading212Client
+import com.tradedash.infrastructure.adapter.outbound.trading212.Trading212HttpGateway
+import com.tradedash.infrastructure.adapter.outbound.trading212.Trading212RateLimiter
+import com.tradedash.infrastructure.adapter.outbound.trading212.trading212HttpClient
 import com.tradedash.infrastructure.adapter.outbound.persistence.ExposedBrokerAccountRepository
 import com.tradedash.infrastructure.adapter.outbound.persistence.ExposedBrokerCredentialsRepository
 import com.tradedash.infrastructure.adapter.outbound.persistence.ExposedCashTransactionRepository
@@ -78,8 +84,11 @@ import java.time.Clock
  *   appModules(config, brokers = listOf(myFakeBrokerModule))   tests swap the broker adapters
  */
 
-fun appModules(config: AppConfig, brokers: List<Module> = listOf(ibkrModule)): List<Module> =
+fun appModules(config: AppConfig, brokers: List<Module> = defaultBrokerModules): List<Module> =
     listOf(configModule(config), persistenceModule, securityModule, applicationModule, schedulerModule) + brokers
+
+/** Every broker with an adapter. Each module contributes one (qualified) [BrokerReportPort]. */
+val defaultBrokerModules: List<Module> get() = listOf(ibkrModule, trading212Module)
 
 fun configModule(config: AppConfig) = module {
     single { config }
@@ -87,6 +96,7 @@ fun configModule(config: AppConfig) = module {
     single { config.security }
     single { config.schedule }
     single { config.ibkr }
+    single { config.trading212 }
     single<Clock> { Clock.systemUTC() }
 }
 
@@ -145,10 +155,20 @@ val ibkrModule = module {
     /** One limiter: IBKR pacing limits apply per client, so all syncs share it. */
     single { IbkrRateLimiter() }
     singleOf(::IbkrFlexClient)
-    single<BrokerReportPort> {
+    single<BrokerReportPort>(named("ibkr")) {
         val props = get<IbkrProperties>()
         IbkrBrokerReportAdapter(
             get(), IbkrFlexStatementParser(), IbkrActivityMapper(props.zone, props.includeForexConversions), props, get(),
         )
     }
+}
+
+/** Trading 212 via its public API (v0). The API key and secret come from the database per account. */
+val trading212Module = module {
+    single(named("trading212")) { trading212HttpClient(get()) } withOptions { onClose { it?.close() } }
+    single<Trading212HttpGateway> { KtorTrading212HttpGateway(get<HttpClient>(named("trading212")), get()) }
+    /** One limiter: Trading 212 limits each endpoint per key, and all syncs share it. */
+    single { Trading212RateLimiter() }
+    single { Trading212Client(get(), get(), get()) }
+    single<BrokerReportPort>(named("trading212")) { Trading212BrokerReportAdapter(get()) }
 }

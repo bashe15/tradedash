@@ -1,11 +1,11 @@
-import { useSyncAll, type SyncAllResult } from "@tradedash/core";
+import { useAccounts, useBrokers, useSyncAll, type SyncAllResult } from "@tradedash/core";
 import { Loader2, RefreshCw, X } from "lucide-react";
 import { useState } from "react";
 import { Badge } from "../../../shared/ui/badge";
 import { Button } from "../../../shared/ui/button";
 import { ErrorBox } from "../../../shared/ui/states";
 
-/** Syncs every account. The request waits for the brokers (IBKR: 10-60 s). */
+/** Syncs every account. The request waits for the brokers, which can take from seconds to several minutes. */
 export function SyncButton() {
   const sync = useSyncAll();
   const [open, setOpen] = useState(false);
@@ -30,7 +30,7 @@ export function SyncButton() {
               <X className="size-4" />
             </button>
           </div>
-          {sync.isPending && <p className="text-sm text-slate-500">Fetching from your brokers. This can take up to a minute.</p>}
+          {sync.isPending && <p className="text-sm text-slate-500">Fetching from your brokers. This can take a few minutes for rate-limited brokers or long histories.</p>}
           {sync.isError && <ErrorBox error={sync.error} />}
           {sync.data && <SyncSummary result={sync.data} />}
         </div>
@@ -40,6 +40,10 @@ export function SyncButton() {
 }
 
 function SyncSummary({ result }: { result: SyncAllResult }) {
+  const accounts = useAccounts();
+  const brokers = useBrokers();
+  const accountName = (id: string) => accounts.data?.find((a) => a.id === id)?.alias;
+  const brokerName = (type: string) => brokers.data?.find((b) => b.type === type)?.displayName ?? type;
   if (result.runs.length === 0 && result.skipped.length === 0) {
     return <p className="text-sm text-slate-500">No accounts to sync. Add one under Accounts.</p>;
   }
@@ -47,7 +51,10 @@ function SyncSummary({ result }: { result: SyncAllResult }) {
     <ul className="space-y-2 text-sm">
       {result.runs.map((r) => (
         <li key={r.id} className="flex items-start justify-between gap-2">
-          <span className="text-slate-600">{r.broker}</span>
+          <span className="text-slate-600">
+            {accountName(r.accountId) ?? brokerName(r.broker)}
+            {accountName(r.accountId) && <span className="block text-xs text-slate-400">{brokerName(r.broker)}</span>}
+          </span>
           {r.status === "SUCCEEDED" ? (
             <Badge tone="good">
               {r.recordsInserted} new of {r.recordsFetched}
@@ -62,7 +69,7 @@ function SyncSummary({ result }: { result: SyncAllResult }) {
       ))}
       {result.skipped.map((s) => (
         <li key={s.accountId} className="flex items-start justify-between gap-2">
-          <span className="text-slate-600">Skipped</span>
+          <span className="text-slate-600">{accountName(s.accountId) ?? "Skipped"}</span>
           <span className="text-right text-xs text-amber-800">{s.message}</span>
         </li>
       ))}
